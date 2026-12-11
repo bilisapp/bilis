@@ -6,13 +6,32 @@
      */
 
     $unitNames = ['s' => 'seconds', 'ms' => 'milliseconds', 'us' => 'microseconds', 'ns' => 'nanoseconds', 'date' => 'a date', 'now' => 'now'];
+
+    $faq = [
+        ['How do I convert a date to a Unix timestamp?', 'Type the date into the converter, pick the time zone it was written in, and read the Seconds row. 2026-12-10 14:30:00 UTC is 1796913000. A date that carries its own offset, such as 2026-12-10T15:30:00+01:00, is read with that offset whatever zone is selected.'],
+        ['Is my timestamp in seconds, milliseconds or nanoseconds?', 'Count the digits. For any date between 2001 and 2286, seconds have 10 digits, milliseconds 13, microseconds 16 and nanoseconds 19.'],
+        ['What is POSIX time?', 'The same thing as Unix time or epoch time: the number of seconds since 1970-01-01 00:00:00 UTC, with every day counted as exactly 86,400 seconds. Leap seconds are not counted.'],
+        ['What is the current epoch time?', 'Leave the field empty and the converter shows the current time in every unit, read from our server when the result was rendered.'],
+        ['Does a Unix timestamp have a time zone?', 'No. It names one instant, and that instant has the same number everywhere. A time zone only matters when you turn a written date into a timestamp, or a timestamp back into a local date.'],
+        ['What happens to Unix timestamps in 2038?', 'A signed 32-bit integer runs out at 2147483647, which is 2038-01-19 03:14:07 UTC. Systems that store the seconds in 64 bits are not affected.'],
+    ];
+
+    $faqData = [
+        '@context' => 'https://schema.org',
+        '@type' => 'FAQPage',
+        'mainEntity' => array_map(fn (array $item): array => [
+            '@type' => 'Question',
+            'name' => $item[0],
+            'acceptedAnswer' => ['@type' => 'Answer', 'text' => $item[1]],
+        ], $faq),
+    ];
 @endphp
 
 <x-tools.page route="tools.timestamp"
-              title="Unix timestamp converter (s, ms, µs, ns)"
-              description="Convert Unix timestamps in seconds, milliseconds, microseconds or nanoseconds to dates and back, with OTLP timeUnixNano and ClickHouse DateTime64 formats."
-              heading="Unix timestamp converter, down to the nanosecond"
-              intro="Paste an epoch timestamp in any unit — the unit is detected from its length — or a date, and get it back in every unit at once. Nanoseconds survive the round trip, so OpenTelemetry's timeUnixNano values convert exactly.">
+              title="Unix timestamp converter: date to epoch and back"
+              description="Convert a date to a Unix timestamp, or an epoch timestamp to a date, in seconds, milliseconds, microseconds and nanoseconds. Any time zone."
+              heading="Unix timestamp converter: date to epoch, epoch to date"
+              intro="Type a date to get its Unix timestamp, or paste an epoch timestamp to get the date. The unit is detected from the number's length, and you get every unit at once, exact to the nanosecond.">
     <form method="GET"
           action="{{ route('tools.timestamp') }}"
           data-tool-form
@@ -26,7 +45,7 @@
                        type="text"
                        autocomplete="off"
                        spellcheck="false"
-                       placeholder="1760020200000000000, 2026-10-09T14:30:00Z — empty for now"
+                       placeholder="2026-12-10 14:30:00 or 1796913000 — empty for now"
                        value="{{ $conversion->input }}"
                        class="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-sm">
             </div>
@@ -56,6 +75,16 @@
             </div>
         </div>
 
+        <p class="text-sm text-muted-foreground"
+           data-test="timestamp-examples">
+            Date to timestamp:
+            <a href="{{ route('tools.timestamp', ['value' => '2026-12-10 14:30:00']) }}"
+               class="font-mono text-foreground underline underline-offset-4">2026-12-10 14:30:00</a>.
+            Timestamp to date:
+            <a href="{{ route('tools.timestamp', ['value' => '1796913000']) }}"
+               class="font-mono text-foreground underline underline-offset-4">1796913000</a>.
+        </p>
+
         <div>
             <button type="submit"
                     data-tool-submit
@@ -67,6 +96,24 @@
         <div data-tool-result
              aria-live="polite">
             @if ($conversion->isValid())
+                @php
+                    $numbers = [
+                        ['s', 'Seconds', $conversion->seconds()],
+                        ['ms', 'Milliseconds', $conversion->milliseconds()],
+                        ['us', 'Microseconds', $conversion->microseconds()],
+                        ['ns', 'Nanoseconds', $conversion->nanosecondsString()],
+                    ];
+
+                    $dates = [
+                        ['iso', 'ISO 8601, UTC', $conversion->iso()],
+                        ['zoned', 'ISO 8601, '.$conversion->timezone->getName(), $conversion->zoned()],
+                        ['rfc', 'RFC 2822', $conversion->rfc2822()],
+                    ];
+
+                    // Whoever typed a date came for the number, so it leads.
+                    $rows = $conversion->detectedUnit === 'date' ? [...$numbers, ...$dates] : [...$dates, ...$numbers];
+                @endphp
+
                 <p class="mb-4 text-sm text-muted-foreground"
                    data-test="timestamp-detected">
                     @if ($conversion->detectedUnit === 'now')
@@ -78,13 +125,7 @@
 
                 <dl class="divide-y divide-border rounded-xl border border-border bg-background">
                     @foreach ([
-                        ['iso', 'ISO 8601, UTC', $conversion->iso()],
-                        ['zoned', 'ISO 8601, '.$conversion->timezone->getName(), $conversion->zoned()],
-                        ['rfc', 'RFC 2822', $conversion->rfc2822()],
-                        ['s', 'Seconds', $conversion->seconds()],
-                        ['ms', 'Milliseconds', $conversion->milliseconds()],
-                        ['us', 'Microseconds', $conversion->microseconds()],
-                        ['ns', 'Nanoseconds', $conversion->nanosecondsString()],
+                        ...$rows,
                         ['otlp', 'OTLP/JSON', '"timeUnixNano": "'.$conversion->nanosecondsString().'"'],
                         ['clickhouse', "ClickHouse DateTime64(9, 'UTC')", "'".$conversion->clickHouse()."'"],
                     ] as [$key, $label, $formatted])
@@ -116,6 +157,29 @@
     </form>
 
     <x-slot:explainer>
+        <script type="application/ld+json"
+                nonce="{{ $cspNonce ?? '' }}">{!! json_encode($faqData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}</script>
+
+        <h2>Convert a date to a Unix timestamp in code</h2>
+        <p>
+            Each line gives <code>1796913000</code>, the timestamp of 2026-12-10 14:30:00 UTC. Name the time zone
+            every time: JavaScript and Python, for example, read a date and time without one in the machine's local zone, so
+            the same code can give one number on a laptop and another on a server.
+        </p>
+        <table>
+            <thead>
+                <tr><th>Language</th><th>Date to timestamp, in seconds</th></tr>
+            </thead>
+            <tbody>
+                <tr><td>JavaScript</td><td><code>Date.parse('2026-12-10T14:30:00Z') / 1000</code></td></tr>
+                <tr><td>Python</td><td><code>int(datetime(2026, 12, 10, 14, 30, tzinfo=timezone.utc).timestamp())</code></td></tr>
+                <tr><td>PHP</td><td><code>(new DateTimeImmutable('2026-12-10 14:30:00 UTC'))->getTimestamp()</code></td></tr>
+                <tr><td>Go</td><td><code>time.Date(2026, time.December, 10, 14, 30, 0, 0, time.UTC).Unix()</code></td></tr>
+                <tr><td>ClickHouse</td><td><code>toUnixTimestamp('2026-12-10 14:30:00', 'UTC')</code></td></tr>
+                <tr><td>Shell (GNU date)</td><td><code>date -u -d '2026-12-10 14:30:00' +%s</code></td></tr>
+            </tbody>
+        </table>
+
         <h2>Which unit is my timestamp in?</h2>
         <p>
             Count the digits. A Unix timestamp for any date between 2001 and 2286 has 10 digits in seconds, 13 in
@@ -152,5 +216,11 @@
             exporter's tables use and what <a href="{{ route('home') }}">Bilis</a> stores logs, spans and metrics
             in. The literal on the last line above can be pasted straight into a query's <code>WHERE</code>.
         </p>
+
+        <h2>Questions</h2>
+        @foreach ($faq as [$question, $answer])
+            <h3>{{ $question }}</h3>
+            <p>{{ $answer }}</p>
+        @endforeach
     </x-slot:explainer>
 </x-tools.page>
