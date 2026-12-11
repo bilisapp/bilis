@@ -3,14 +3,15 @@ import { router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import { cn } from '@/lib/utils';
 import { hosts as metricsHosts, index as metricsIndex } from '@/routes/metrics';
+import { index as dashboardsIndex } from '@/routes/metrics/dashboards';
 
 const props = defineProps<{
     teamSlug: string;
     /**
-     * The window and project both tabs share, serialised on demand — the
+     * The window and project the tabs share, serialised on demand — the
      * same contract as `TracesTabs`: a preset window is relative, so the
      * query is built when the tab is followed, not when the page rendered.
-     * Only what both views understand travels; a host or a metric belongs to
+     * Only what every view understands travels; a host or a metric belongs to
      * its own tab.
      */
     query: () => Record<string, string>;
@@ -38,7 +39,15 @@ const tabs = computed<Tab[]>(() => [
         id: 'explorer',
         label: 'Explorer',
         href: () => metricsIndex(props.teamSlug, { query: props.query() }).url,
-        active: !path.value.endsWith('/metrics/hosts'),
+        active: path.value.endsWith('/metrics'),
+    },
+    {
+        id: 'dashboards',
+        label: 'Dashboards',
+        href: () =>
+            dashboardsIndex(props.teamSlug, { query: props.query() }).url,
+        // One dashboard's page is inside this tab too.
+        active: path.value.includes('/metrics/dashboards'),
     },
 ]);
 

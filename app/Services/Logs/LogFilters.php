@@ -22,6 +22,9 @@ class LogFilters
 
     /**
      * @param  list<SeverityLevel>  $severities
+     * @param  string|null  $query  the query bar's text, as typed
+     * @param  list<LogSearchTerm>  $terms  what that text asks for; on top of the other filters
+     * @param  string|null  $queryError  why the text could not be read, in which case nothing may be searched
      * @param  list<string>  $services  any of these service names; the alert rules' multi-service filter
      */
     public function __construct(
@@ -36,6 +39,9 @@ class LogFilters
         public readonly ?string $cursor = null,
         public readonly int $limit = self::LIMIT,
         public readonly array $services = [],
+        public readonly ?string $query = null,
+        public readonly array $terms = [],
+        public readonly ?string $queryError = null,
     ) {}
 
     /**
@@ -50,6 +56,7 @@ class LogFilters
             'severity' => ['nullable', 'array'],
             'severity.*' => ['string', 'in:'.implode(',', SeverityLevel::values())],
             'search' => ['nullable', 'string', 'max:255'],
+            'query' => ['nullable', 'string', 'max:'.LogSearchParser::MAX_LENGTH],
             /*
              * Trace and span ids are lowercase hex of a fixed width on the wire.
              * Pinning the shape here keeps a malformed one from reaching a
@@ -75,6 +82,16 @@ class LogFilters
         /** @var list<string> $severity */
         $severity = array_values($validated['severity'] ?? []);
 
+        $query = self::trimmedOrNull($validated['query'] ?? null);
+        $terms = [];
+        $queryError = null;
+
+        try {
+            $terms = LogSearchParser::parse($query ?? '');
+        } catch (LogSearchSyntaxError $error) {
+            $queryError = $error->getMessage();
+        }
+
         return new self(
             project: self::trimmedOrNull($validated['project'] ?? null),
             service: self::trimmedOrNull($validated['service'] ?? null),
@@ -89,13 +106,16 @@ class LogFilters
             to: $to,
             cursor: isset($validated['cursor']) ? Carbon::parse((string) $validated['cursor'])->format('Y-m-d H:i:s.u') : null,
             limit: self::LIMIT,
+            query: $query,
+            terms: $terms,
+            queryError: $queryError,
         );
     }
 
     /**
      * The filters as they should be handed back to the client.
      *
-     * @return array{project: string|null, service: string|null, severity: list<string>, search: string|null, traceId: string|null, spanId: string|null, from: string, to: string, cursor: string|null}
+     * @return array{project: string|null, service: string|null, severity: list<string>, search: string|null, query: string|null, queryError: string|null, traceId: string|null, spanId: string|null, from: string, to: string, cursor: string|null}
      */
     public function toArray(): array
     {
@@ -104,6 +124,8 @@ class LogFilters
             'service' => $this->service,
             'severity' => array_map(fn (SeverityLevel $level): string => $level->value, $this->severities),
             'search' => $this->search,
+            'query' => $this->query,
+            'queryError' => $this->queryError,
             'traceId' => $this->traceId,
             'spanId' => $this->spanId,
             'from' => $this->from->toIso8601String(),

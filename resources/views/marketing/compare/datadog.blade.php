@@ -14,7 +14,7 @@
         ['Storage you can query', 'OpenTelemetry\'s own table layout in ClickHouse — readable with plain SQL.', 'A proprietary store, read through Datadog\'s UI and API.'],
         ['AI agents', 'Built-in MCP server: read-only, OAuth with a consent screen, queries run on your box.', 'An MCP server too, reading data held in Datadog\'s cloud.'],
         ['Alerting', 'Not yet — keep whatever pages you today.', 'Mature monitors, notifications and on-call integrations.'],
-        ['Dashboards', 'A built-in overview and curated host charts; no dashboard builder.', 'A full dashboard builder.'],
+        ['Dashboards', 'A built-in overview, curated host charts, and team dashboards of saved metric charts; no log or trace cards.', 'A full dashboard builder.'],
         ['Scale', 'One node, no replication. Sized for one team\'s services.', 'Built for very large fleets.'],
         ['Source', 'Source-available under FSL-1.1-ALv2; each release becomes Apache 2.0 after two years.', 'Closed source.'],
     ];
@@ -71,7 +71,7 @@
                         'you already send OpenTelemetry, or are about to.',
                     ]],
                     ['Stay on Datadog when', [
-                        'you need alerting, on-call and dashboards you build yourself today;',
+                        'you need alerting, on-call and dashboards that mix logs, traces and metrics today;',
                         'you use its other products — real-user monitoring, synthetics, security;',
                         'you run a large fleet that needs replication and horizontal scale;',
                         'nobody on the team wants to operate a server.',
@@ -182,7 +182,7 @@
                     'No alerting yet' => 'It is on the way. Until it lands, keep whatever already pages you.',
                     'One node' => 'No replication and no cluster. Back the data up to object storage from day one.',
                     'One retention period' => 'Thirty days by default for logs, spans and metrics, table-wide rather than per project.',
-                    'Token search' => 'Whole words, case-insensitive, over the log body — not substrings or regular expressions.',
+                    'Token search' => 'Whole words, phrases and * wildcards, case-insensitive, over the log body — no regular expressions.',
                     'OTLP over HTTP only' => 'gRPC senders go through an OpenTelemetry Collector, which bridges that hop.',
                 ] as $title => $body)
                     <li class="grid gap-1 py-4 sm:grid-cols-[15rem_1fr] sm:gap-6">

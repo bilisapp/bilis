@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import AlertError from '@/components/AlertError.vue';
 import ApiKeyCreatedDialog from '@/components/ApiKeyCreatedDialog.vue';
 import AppLogo from '@/components/AppLogo.vue';
@@ -19,6 +19,8 @@ import Heading from '@/components/Heading.vue';
 import IngestRateCard from '@/components/IngestRateCard.vue';
 import InputError from '@/components/InputError.vue';
 import LogEntryRow from '@/components/LogEntryRow.vue';
+import LogQueryBar from '@/components/LogQueryBar.vue';
+import LogQuerySyntaxDialog from '@/components/LogQuerySyntaxDialog.vue';
 import LogRowActions from '@/components/LogRowActions.vue';
 import LogsHistogram from '@/components/LogsHistogram.vue';
 import LogsShortcutsDialog from '@/components/LogsShortcutsDialog.vue';
@@ -31,7 +33,8 @@ import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { DEFAULT_RANGE_PRESET, SEVERITY_LEVELS } from '@/lib/logs';
+import { appendTerm, withService } from '@/lib/logQuery';
+import { SEVERITY_LEVELS } from '@/lib/logs';
 import {
     demoHistogram,
     demoIngestRate,
@@ -101,71 +104,28 @@ const demoServices: string[] = [
 ];
 
 const toolbarProject = ref<string | null>('checkout-api');
-const toolbarService = ref<string | null>(null);
-const toolbarSeverity = ref<SeverityLevel[]>(['warn', 'error', 'fatal']);
-const toolbarSearch = ref<string | null>('connection reset');
+const toolbarQuery = ref(
+    'level:>=warn @http.route:/checkout "connection reset"',
+);
 const toolbarRange = ref<LogRangePreset>('15m');
 const toolbarLiveTail = ref(true);
+const brokenQuery = ref('service:checkout-web level:loud');
+const syntaxOpen = ref(false);
 
-/**
- * A miniature of the log page's own filter history, so the Step back and
- * Reset controls demo for real rather than sitting permanently disabled.
- */
-type ToolbarSnapshot = {
-    project: string | null;
-    service: string | null;
-    severity: SeverityLevel[];
-    search: string | null;
-    range: LogRangePreset;
+const demoAttributeKeys = [
+    'http.route',
+    'http.status_code',
+    'http.request.method',
+    'host.name',
+    'user.id',
+];
+
+const demoAttributeValues: Record<string, string[]> = {
+    'http.route': ['/checkout', '/cart', '/health'],
+    'http.status_code': ['200', '404', '503'],
+    'http.request.method': ['GET', 'POST'],
+    'host.name': ['web-1', 'web-2'],
 };
-
-const toolbarHistory = ref<ToolbarSnapshot[]>([]);
-
-const toolbarSnapshot = (): ToolbarSnapshot => ({
-    project: toolbarProject.value,
-    service: toolbarService.value,
-    severity: [...toolbarSeverity.value],
-    search: toolbarSearch.value,
-    range: toolbarRange.value,
-});
-
-const recordToolbarChange = (apply: () => void) => {
-    toolbarHistory.value = [...toolbarHistory.value, toolbarSnapshot()];
-    apply();
-};
-
-const toolbarCanReset = computed(
-    () =>
-        toolbarProject.value !== null ||
-        toolbarService.value !== null ||
-        toolbarSearch.value !== null ||
-        toolbarSeverity.value.length > 0 ||
-        toolbarRange.value !== DEFAULT_RANGE_PRESET,
-);
-
-const onToolbarStepBack = () => {
-    const previous = toolbarHistory.value[toolbarHistory.value.length - 1];
-
-    if (!previous) {
-        return;
-    }
-
-    toolbarHistory.value = toolbarHistory.value.slice(0, -1);
-    toolbarProject.value = previous.project;
-    toolbarService.value = previous.service;
-    toolbarSeverity.value = [...previous.severity];
-    toolbarSearch.value = previous.search;
-    toolbarRange.value = previous.range;
-};
-
-const onToolbarReset = () =>
-    recordToolbarChange(() => {
-        toolbarProject.value = null;
-        toolbarService.value = null;
-        toolbarSeverity.value = [];
-        toolbarSearch.value = null;
-        toolbarRange.value = DEFAULT_RANGE_PRESET;
-    });
 
 const apiKeyDialogOpen = ref(false);
 
@@ -201,7 +161,7 @@ const onHistogramZoom = (window: { from: string; to: string }) => {
     <div class="space-y-6">
         <DemoBlock
             title="LogEntryRow"
-            description="one row per severity bucket; the error row starts expanded to show the attribute panel. Every row carries a 1px severity hairline on its left edge, so a stack of rows reads as a temperature ribbon before a single line is read — and warn, error and fatal add a resting tint, because those are the only levels that mean something broke."
+            description="one row per severity bucket; the error row starts expanded to show the attribute panel, where hovering an attribute offers it as a filter (here it lands in the LogsToolbar demo below). Every row carries a 1px severity hairline on its left edge, so a stack of rows reads as a temperature ribbon before a single line is read — and warn, error and fatal add a resting tint, because those are the only levels that mean something broke."
         >
             <div class="overflow-x-auto rounded-md border">
                 <LogEntryRow
@@ -209,6 +169,8 @@ const onHistogramZoom = (window: { from: string; to: string }) => {
                     :key="demo.level"
                     :entry="demo.entry"
                     :expanded="expandedLevel === demo.level"
+                    filterable
+                    @filter="toolbarQuery = appendTerm(toolbarQuery, $event)"
                     @toggle="toggleExpanded(demo.level)"
                 />
             </div>
@@ -336,40 +298,53 @@ const onHistogramZoom = (window: { from: string; to: string }) => {
 
         <DemoBlock
             title="LogsToolbar"
-            description="wired to local refs, so the controls move but nothing is fetched. Three tiers, hairline-separated: search plus live tail on top because those are the two ways you reach a line, then scope and window plus the history controls, then severity. Step back walks the filter history the log page keeps in local state; Reset returns every filter to its default, and both go disabled rather than disappearing when there is nothing to do. The service picker is filled from the services the projects in scope have actually logged, so nobody has to remember a name; it defaults to all of them. Warn, error and fatal are toggled on — active severity chips fill with the secondary tint, a solid dot and semibold copy, inactive ones stay outlined and muted with a faded dot."
+            description="the log viewer's question. The query and its window are one control, with Live and Run beside it; nothing is searched until Enter or Run. Underneath, Project is a scope and so not part of the query, while Service edits the query's service: term — change it and watch the text. Wired to local refs, so Run does nothing here."
         >
             <LogsToolbar
+                v-model:query="toolbarQuery"
+                v-model:project="toolbarProject"
+                v-model:range="toolbarRange"
+                v-model:live-tail="toolbarLiveTail"
                 :projects="demoProjects"
                 :services="demoServices"
-                :project="toolbarProject"
-                :service="toolbarService"
-                :severity="toolbarSeverity"
-                :search="toolbarSearch"
-                :range="toolbarRange"
+                :attribute-keys="demoAttributeKeys"
+                :attribute-values="demoAttributeValues"
                 from="2026-08-26T08:59:00.000Z"
                 to="2026-08-26T09:14:00.000Z"
-                :live-tail="toolbarLiveTail"
-                :tailing="toolbarLiveTail"
-                :can-step-back="toolbarHistory.length > 0"
-                :can-reset="toolbarCanReset"
-                @step-back="onToolbarStepBack"
-                @reset="onToolbarReset"
-                @update:project="
-                    recordToolbarChange(() => (toolbarProject = $event))
-                "
+                traces-href="#"
+                metrics-href="#"
                 @update:service="
-                    recordToolbarChange(() => (toolbarService = $event))
+                    toolbarQuery = withService(toolbarQuery, $event)
                 "
-                @update:severity="
-                    recordToolbarChange(() => (toolbarSeverity = $event))
-                "
-                @update:search="
-                    recordToolbarChange(() => (toolbarSearch = $event))
-                "
-                @update:range="
-                    recordToolbarChange(() => (toolbarRange = $event))
-                "
-                @update:live-tail="toolbarLiveTail = $event"
+            />
+        </DemoBlock>
+
+        <DemoBlock
+            title="LogQueryBar"
+            description="the field on its own, holding a query that cannot be read. What it understood sits on a quiet chip, a severity wears its own colour because it is data, and the term that is wrong is underlined; the toolbar prints the reason beneath. Click into it for completion: fields, then the attribute keys and values seen in the window."
+        >
+            <div class="flex h-11 rounded-lg border border-input">
+                <LogQueryBar
+                    v-model="brokenQuery"
+                    show-error
+                    :services="demoServices"
+                    :attribute-keys="demoAttributeKeys"
+                    :attribute-values="demoAttributeValues"
+                />
+            </div>
+        </DemoBlock>
+
+        <DemoBlock
+            title="LogQuerySyntaxDialog"
+            description="the whole query language by example, behind the book in the query bar. Picking a line adds it to the query."
+        >
+            <Button variant="secondary" @click="syntaxOpen = true">
+                Show the syntax
+            </Button>
+
+            <LogQuerySyntaxDialog
+                v-model:open="syntaxOpen"
+                @example="toolbarQuery = appendTerm(toolbarQuery, $event)"
             />
         </DemoBlock>
 

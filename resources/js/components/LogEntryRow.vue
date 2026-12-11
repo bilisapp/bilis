@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { Minus, Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import LogRowActions from '@/components/LogRowActions.vue';
+import { attributeTerm } from '@/lib/logQuery';
 import {
     formatLocalTime,
     formatUtcTimestamp,
@@ -32,6 +34,8 @@ const props = withDefaults(
          */
         autofix?: LogAutofixTarget | null;
         credentials?: TeamLlmCredential[];
+        /** Offer each attribute as a filter; the page owns the query. */
+        filterable?: boolean;
     }>(),
     {
         fresh: false,
@@ -39,6 +43,7 @@ const props = withDefaults(
         teamSlug: undefined,
         autofix: null,
         credentials: undefined,
+        filterable: false,
     },
 );
 
@@ -47,6 +52,8 @@ const emit = defineEmits<{
     (event: 'copied'): void;
     /** Forwarded from the actions cluster; the page owns the trace panel. */
     (event: 'trace', traceId: string): void;
+    /** A query term that keeps, or drops, lines like this one. */
+    (event: 'filter', term: string): void;
 }>();
 
 const level = computed(() => severityLevelFor(props.entry));
@@ -62,6 +69,22 @@ const attributeGroups = computed(() => [
     { title: 'Log attributes', values: props.entry.logAttributes },
     { title: 'Resource attributes', values: props.entry.resourceAttributes },
 ]);
+
+/** The two terms an attribute offers; none when the query could not say it. */
+function filtersFor(key: string, value: unknown) {
+    if (!props.filterable) {
+        return [];
+    }
+
+    return [
+        { label: 'Only lines with this value', icon: Plus, negated: false },
+        { label: 'Hide lines with this value', icon: Minus, negated: true },
+    ].flatMap(({ label, icon, negated }) => {
+        const term = attributeTerm(key, String(value), negated);
+
+        return term === null ? [] : [{ label, icon, term }];
+    });
+}
 </script>
 
 <template>
@@ -227,7 +250,7 @@ const attributeGroups = computed(() => [
                     <div
                         v-for="(value, key) in group.values"
                         :key="key"
-                        class="flex min-w-0 gap-3"
+                        class="group/attribute flex min-w-0 gap-3"
                     >
                         <dt
                             class="w-44 shrink-0 truncate text-muted-foreground"
@@ -238,6 +261,24 @@ const attributeGroups = computed(() => [
                         <dd class="min-w-0 break-all text-foreground">
                             {{ value }}
                         </dd>
+                        <!-- Revealed, not mounted, so hovering never reflows the value. -->
+                        <div
+                            v-if="filterable"
+                            class="flex h-4 shrink-0 items-center opacity-0 transition-opacity group-focus-within/attribute:opacity-100 group-hover/attribute:opacity-100"
+                        >
+                            <button
+                                v-for="filter in filtersFor(String(key), value)"
+                                :key="filter.term"
+                                type="button"
+                                class="inline-flex size-5 items-center justify-center rounded text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                :title="filter.label"
+                                :aria-label="`${filter.label}: ${key}`"
+                                data-test="log-attribute-filter"
+                                @click="emit('filter', filter.term)"
+                            >
+                                <component :is="filter.icon" class="size-3" />
+                            </button>
+                        </div>
                     </div>
                 </dl>
             </div>

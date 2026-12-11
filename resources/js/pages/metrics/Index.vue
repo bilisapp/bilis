@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { Head, router, usePage } from '@inertiajs/vue3';
-import { computed } from 'vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { LayoutDashboard } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import MetricCardDialog from '@/components/MetricCardDialog.vue';
 import MetricChart from '@/components/MetricChart.vue';
 import MetricsTabs from '@/components/MetricsTabs.vue';
 import MetricsToolbar from '@/components/MetricsToolbar.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import StorageBusy from '@/components/StorageBusy.vue';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMetricsLive } from '@/composables/useMetricsLive';
 import {
@@ -18,13 +21,15 @@ import {
     METRIC_TYPE_LABEL,
     metricFilterQuery,
     metricReading,
-    metricWindow,
+    metricScopeQuery,
     suggestedMetrics,
 } from '@/lib/metrics';
 import type { MetricQueryChanges } from '@/lib/metrics';
 import { show as docsShow } from '@/routes/docs';
 import { index as metricsIndex } from '@/routes/metrics';
+import { show as dashboardShow } from '@/routes/metrics/dashboards';
 import type {
+    DashboardOption,
     LogProject,
     LogRangePreset,
     MetricAggregation,
@@ -46,6 +51,10 @@ const props = defineProps<{
     attributes?: MetricAttributes;
     /** The chart itself; deferred in a group of its own. */
     series?: MetricSeriesResult;
+    /** Where the chart can be saved to. */
+    dashboards: DashboardOption[];
+    /** The saved card this chart is being edited as (`?card=`). */
+    card: { id: number; name: string; dashboardIds: number[] } | null;
 }>();
 
 defineOptions({
@@ -87,6 +96,20 @@ const selectedEntry = computed(
         ) ?? null,
 );
 
+/** Editing a saved card survives every filter change; only Reset drops it. */
+function cardQuery(): MetricQueryChanges {
+    return props.card ? { card: String(props.card.id) } : {};
+}
+
+const savingCard = ref(false);
+
+/** The dashboards the card being edited is on, as links back to them. */
+const cardDashboards = computed(() =>
+    props.dashboards.filter((option) =>
+        props.card?.dashboardIds.includes(option.id),
+    ),
+);
+
 /**
  * Live re-reads the same relative window against the clock: the chart when a
  * metric is picked, else the catalog the suggestions come from.
@@ -97,7 +120,7 @@ const { live, refreshing } = useMetricsLive({
     refresh: (options) =>
         router.get(
             metricsIndex(teamSlug.value).url,
-            metricFilterQuery(props.filters, range.value, {}),
+            metricFilterQuery(props.filters, range.value, cardQuery()),
             {
                 ...options,
                 only: props.filters.metric
@@ -114,7 +137,10 @@ const { live, refreshing } = useMetricsLive({
 function apply(changes: MetricQueryChanges) {
     router.get(
         metricsIndex(teamSlug.value).url,
-        metricFilterQuery(props.filters, range.value, changes),
+        metricFilterQuery(props.filters, range.value, {
+            ...cardQuery(),
+            ...changes,
+        }),
         {
             preserveScroll: true,
             preserveState: true,
@@ -179,18 +205,7 @@ const suggestions = computed(() =>
 );
 
 /** What the Hosts tab inherits: the window and the project. */
-const sharedQuery = () => {
-    const query: Record<string, string> = metricWindow(
-        props.filters,
-        range.value,
-    );
-
-    if (props.filters.project) {
-        query.project = props.filters.project;
-    }
-
-    return query;
-};
+const sharedQuery = () => metricScopeQuery(props.filters, range.value);
 
 /** The header's scope: which project, over which window. */
 const scope = computed(() => [
@@ -397,7 +412,51 @@ const catalogEmpty = computed(
             class="flex flex-col gap-4 border-t px-4 pt-6 pb-10 md:px-10"
             data-test="metrics-chart-band"
         >
-            <MetricChart :series="series" :metric="filters.metric" />
+            <p
+                v-if="card"
+                class="text-sm text-muted-foreground"
+                data-test="metrics-editing-card"
+            >
+                Editing the card
+                <span class="font-medium text-foreground">{{ card.name }}</span>
+                <template v-if="cardDashboards.length > 0">
+                    on
+                    <template
+                        v-for="(option, index) in cardDashboards"
+                        :key="option.id"
+                        ><template v-if="index > 0">, </template
+                        ><Link
+                            :href="dashboardShow([teamSlug, option.id])"
+                            class="underline underline-offset-4 hover:text-foreground"
+                            >{{ option.name }}</Link
+                        ></template
+                    ></template
+                >. Change the chart, then update it.
+            </p>
+
+            <MetricChart :series="series" :metric="filters.metric">
+                <template #actions>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-test="metrics-save-card"
+                        @click="savingCard = true"
+                    >
+                        <LayoutDashboard class="size-3.5" />
+                        {{ card ? 'Update card' : 'Add to dashboard' }}
+                    </Button>
+                </template>
+            </MetricChart>
+
+            <MetricCardDialog
+                v-model:open="savingCard"
+                :team-slug="teamSlug"
+                :dashboards="dashboards"
+                :query="filters"
+                :card="card"
+                :only="['dashboards', 'card']"
+            />
 
             <p
                 v-if="selectedEntry"
