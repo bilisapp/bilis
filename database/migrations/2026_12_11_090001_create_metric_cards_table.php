@@ -11,7 +11,9 @@ return new class extends Migration
      *
      * One saved metric chart: the explorer's query without its window. A null
      * `project_id` is every project of the team, so a deleted project takes
-     * its cards with it rather than silently widening them.
+     * its cards with it rather than silently widening them. `project_id` is
+     * indexed because neither PostgreSQL nor SQLite indexes a referencing
+     * column on its own, and that cascade would scan the table.
      */
     public function up(): void
     {
@@ -29,6 +31,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['team_id', 'name']);
+            $table->index('project_id');
         });
     }
 

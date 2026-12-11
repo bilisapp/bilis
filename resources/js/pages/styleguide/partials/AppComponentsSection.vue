@@ -321,7 +321,7 @@ const onHistogramZoom = (window: { from: string; to: string }) => {
 
         <DemoBlock
             title="LogQueryBar"
-            description="the field on its own, holding a query that cannot be read. What it understood sits on a quiet chip, a severity wears its own colour because it is data, and the term that is wrong is underlined; the toolbar prints the reason beneath. Click into it for completion: fields, then the attribute keys and values seen in the window."
+            description="the field on its own, holding a query that cannot be read. What it understood sits on a quiet chip, a severity wears its own colour because it is data, and the term that is wrong is underlined; it never says why — the toolbar that hosts it prints the reason beneath, as in the demo above once its query is run. Click into it for completion: fields, then the attribute keys and values seen in the window."
         >
             <div class="flex h-11 rounded-lg border border-input">
                 <LogQueryBar

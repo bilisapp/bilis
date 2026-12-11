@@ -261,10 +261,14 @@ function filtersFor(key: string, value: unknown) {
                         <dd class="min-w-0 break-all text-foreground">
                             {{ value }}
                         </dd>
-                        <!-- Revealed, not mounted, so hovering never reflows the value. -->
+                        <!--
+                            Revealed, not mounted, so hovering never reflows the value.
+                            Hidden means unclickable too, and a touch screen has no
+                            hover to reveal them with, so there they always show.
+                        -->
                         <div
                             v-if="filterable"
-                            class="flex h-4 shrink-0 items-center opacity-0 transition-opacity group-focus-within/attribute:opacity-100 group-hover/attribute:opacity-100"
+                            class="pointer-events-none flex h-4 shrink-0 items-center opacity-0 transition-opacity group-focus-within/attribute:pointer-events-auto group-focus-within/attribute:opacity-100 group-hover/attribute:pointer-events-auto group-hover/attribute:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100"
                         >
                             <button
                                 v-for="filter in filtersFor(String(key), value)"

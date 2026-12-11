@@ -37,7 +37,7 @@ own controls.
 | `conn*refused`         | "conn", then "refused" somewhere after it              |
 | `-healthcheck`         | lines without the word                                 |
 
-A plain word of three or more letters and digits matches **whole words**, so
+A plain word of three or more ASCII letters and digits matches **whole words**, so
 `time` does not find `timeout`. Add a `*` when you want part of a word. Anything
 shorter, or with punctuation in it such as `user_id` or `/checkout`, matches
 wherever that text appears.

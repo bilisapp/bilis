@@ -22,6 +22,11 @@ class SaveMetricCardRequest extends FormRequest
     use ResolvesTeamProjects;
 
     /**
+     * The most dashboards one save puts a card on; each id is checked.
+     */
+    public const MAX_DASHBOARDS = 100;
+
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -47,7 +52,7 @@ class SaveMetricCardRequest extends FormRequest
             'where.*' => ['required', 'string', 'max:255'],
             'group_by' => ['nullable', 'string', 'max:255'],
             'agg' => ['nullable', 'string', Rule::in(MetricFilters::AGGREGATIONS)],
-            'dashboard_ids' => ['present', 'array'],
+            'dashboard_ids' => ['present', 'array', 'max:'.self::MAX_DASHBOARDS],
             'dashboard_ids.*' => ['integer', 'distinct', Rule::exists('dashboards', 'id')->where('team_id', $teamId)],
             'new_dashboard' => ['nullable', 'string', 'max:120', Rule::unique('dashboards', 'name')->where('team_id', $teamId)],
         ];
@@ -106,9 +111,16 @@ class SaveMetricCardRequest extends FormRequest
 
     /**
      * Attribute keys are bound as parameters like their values; cap them too.
+     * A list (`where[]=…`) has no attribute names at all, only positions.
      */
     private function shortKeys(string $attribute, mixed $value, Closure $fail): void
     {
+        if (is_array($value) && $value !== [] && array_is_list($value)) {
+            $fail('Each filter needs an attribute name.');
+
+            return;
+        }
+
         foreach (array_keys((array) $value) as $key) {
             if (trim((string) $key) === '' || mb_strlen((string) $key) > 255) {
                 $fail('An attribute name must be between 1 and 255 characters.');

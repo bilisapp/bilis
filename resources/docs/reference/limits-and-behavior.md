@@ -194,7 +194,7 @@ counts of what was shipped — Bilis does not extrapolate.
 - **Replication is not a backup either.** Back the table up to object storage
   from day one; it is the only thing that protects against a bad `ALTER`.
 - **Full-text search is token-based** over the log body, backed by a text index.
-  A plain word of three or more letters and digits matches whole tokens,
+  A plain word of three or more ASCII letters and digits matches whole tokens,
   case-insensitively. Anything else — a quoted phrase, a `*` wildcard, a term
   with punctuation such as `user_id` — falls back to a slower substring
   "contains" match, which still reads the index but prunes less. See

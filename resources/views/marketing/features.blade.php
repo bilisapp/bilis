@@ -266,7 +266,7 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
                 <div>
                     <h3 class="text-base font-semibold tracking-tight">Filters that match how you think</h3>
                     <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
-                        Type a word, or narrow by service, level and any attribute your app sends:
+                        Type a word, or narrow by service, level and the attributes your app sends:
                         <code class="font-mono text-xs">level:error @http.route:/checkout</code>. Suggestions
                         fill in the names. Every filter lives in the URL, so the search that found the answer
                         is a link you can paste into the incident channel.
@@ -560,7 +560,7 @@ php artisan clickhouse:migrate</pre>
                 @foreach ([
                     'Written is not backed up' => 'A 200 or 202 is only sent once the batch is in the table, and a failed write is a 503 your exporter retries. What that cannot cover is the machine: one node, no replication, and the last few seconds of writes live in the page cache before the disk has them. A power cut can take those, and a lost disk takes everything. Back up the volume.',
                     'Retention is one table-wide TTL' => 'Thirty days by default, dropped a whole partition at a time. Spans and metric data points get the same 30; trace summaries — the rows behind the trace list — keep 90, so a trace outlives its own waterfall. It is a property of the ClickHouse tables, not a per-project setting.',
-                    'Search is token-based' => 'A plain word matches whole tokens, case-insensitively, over the log body. A * matches part of a word and quotes match a phrase, both more slowly. There are no regular expressions.',
+                    'Search is token-based' => 'A plain word of three or more letters and digits matches whole tokens, case-insensitively, over the log body. A * matches part of a word and quotes match a phrase, both more slowly. There are no regular expressions.',
                     'One node, and no replication' => 'Plain MergeTree on a single box. Replication needs Keeper, and a replicated table with unreachable Keeper goes read-only — a failure mode without redundancy on one machine. Replication would not be a backup anyway; back the table up to object storage from day one.',
                     'Volume control belongs to the sender' => 'Bilis stores what arrives. There is no server-side sampling and no ingest-side downsampling, and none is planned — dropping data you deliberately sent is a surprising way to protect a disk you own. Filter and sample in the SDK or collector instead.',
                     'The rate limit shapes requests, not volume' => 'It counts HTTP requests per key, so a well-batched project can still fill the disk without ever seeing a 429. There is no per-project ingest quota yet.',

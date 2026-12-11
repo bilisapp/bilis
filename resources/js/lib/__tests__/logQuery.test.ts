@@ -6,6 +6,7 @@ import {
     completionAt,
     formatQueryText,
     formatQueryValue,
+    LOG_QUERY_MAX_LENGTH,
     parseLogQuery,
     queryFromFilters,
     queryLevels,
@@ -152,6 +153,28 @@ describe('writing a query', () => {
         expect(appendTerm('-@a:1 boom', '@a:1')).toBe('@a:1 boom');
     });
 
+    it('keeps the text past a syntax error when it flips a term', () => {
+        expect(appendTerm('-@a:1 boom service:"oops', '@a:1')).toBe(
+            '@a:1 boom service:"oops',
+        );
+    });
+
+    it('refuses a query longer than the server accepts', () => {
+        const long = `${'a'.repeat(LOG_QUERY_MAX_LENGTH - 6)} @a:12`;
+
+        expect(parseLogQuery(long).error).toBeNull();
+        expect(parseLogQuery(`${long}3`).error).toMatchObject({
+            start: LOG_QUERY_MAX_LENGTH,
+            end: LOG_QUERY_MAX_LENGTH + 1,
+        });
+        expect(parseLogQuery(`${long}3`).terms).toEqual([]);
+    });
+
+    it('names the service chip the same way while another term is broken', () => {
+        expect(queryServiceLabel('service:"api" boom')).toBe('api');
+        expect(queryServiceLabel('service:"api" "boom')).toBe('api');
+    });
+
     it('folds the older link parameters into one query', () => {
         expect(
             queryFromFilters({
@@ -214,7 +237,11 @@ describe('completion', () => {
 
     it('offers the values of the field being written', () => {
         expect(suggest('service:ap|').labels).toEqual(['api', 'api-admin']);
-        expect(suggest('level:>=e|').labels[0]).toBe('error');
+        expect(suggest('level:>=e|').labels).toEqual([
+            'error',
+            'trace',
+            'debug',
+        ]);
         expect(suggest('service:api,wor|').labels).toEqual(['my worker']);
         expect(suggest('@http.route:|').completion?.key).toBe('http.route');
         expect(suggest('@http.route:|').labels).toHaveLength(2);

@@ -10,7 +10,9 @@ return new class extends Migration
      * Run the migrations.
      *
      * A team's named set of metric cards. What is on it lives in
-     * `dashboard_metric_card`.
+     * `dashboard_metric_card`. The name is unique within the team, in the
+     * table and not only in `SaveDashboardRequest`, so two saves racing past
+     * the validator cannot both land.
      */
     public function up(): void
     {
@@ -21,7 +23,7 @@ return new class extends Migration
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
-            $table->index(['team_id', 'name']);
+            $table->unique(['team_id', 'name']);
         });
     }
 

@@ -36,6 +36,9 @@ Grafana stack to operate.
 - **Alerting**: threshold rules over logs, traces and metrics, with
   Prometheus-style pending / firing / resolved states, delivered by email,
   Slack or a signed webhook. See [Alerting](/docs/reference/alerting).
+- **Dashboards** of metric charts: save an explorer query as a card and arrange
+  cards on as many dashboards as you need. See
+  [Metric dashboards](/docs/reference/dashboards).
 - **A Sentry-SDK-compatible endpoint** for shipping exceptions your app already
   catches, stored as error logs. See
   [Sentry-compatible ingest](/docs/ingestion/sentry).

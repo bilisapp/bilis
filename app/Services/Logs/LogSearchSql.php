@@ -129,14 +129,23 @@ final class LogSearchSql
             return "ifNull(toFloat64OrNull({$value}) {$term->operator} {{$name}:Float64}, 0)";
         }
 
+        /*
+         * A missing key reads as '' from either map, so an empty value would
+         * also match every line without the attribute: `@user.id:""` asks for
+         * one that is there and empty, so it has to say the key is present.
+         */
+        $matchesEmpty = in_array('', array_column(array_filter($term->values, fn (array $value): bool => ! $value['wildcard']), 'value'), true);
+        $inRecord = $matchesEmpty ? "mapContains(LogAttributes, {{$key}:String}) AND " : '';
+        $inResource = $matchesEmpty ? " AND mapContains(ResourceAttributes, {{$key}:String})" : '';
+
         return self::anyOf($value, $name, $term, $params, fn (string $values): string =>
             /*
              * Equality spells the fallback out as an OR, because ClickHouse can
              * use the bloom filters on both maps for that and for `if()` uses
              * none: 1M rows read against 8k on the live test's shape.
              */
-            "(LogAttributes[{{$key}:String}] IN {{$values}:Array(String)}"
-            ." OR (NOT mapContains(LogAttributes, {{$key}:String}) AND ResourceAttributes[{{$key}:String}] IN {{$values}:Array(String)}))");
+            "(({$inRecord}LogAttributes[{{$key}:String}] IN {{$values}:Array(String)})"
+            ." OR (NOT mapContains(LogAttributes, {{$key}:String}){$inResource} AND ResourceAttributes[{{$key}:String}] IN {{$values}:Array(String)}))");
     }
 
     /**

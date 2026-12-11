@@ -441,7 +441,9 @@ const showQueryError = computed(
 
 /**
  * The text a chip, the legend or a row's attribute edits: what is in the field
- * when it reads, so a half-written query is kept, else what is on screen.
+ * when it parses, so an unrun edit is kept; otherwise the query on screen. A
+ * draft that does not parse is replaced, because its terms past the error
+ * cannot be told apart, so there is nothing to edit in place.
  */
 const editableQuery = () =>
     parseLogQuery(draft.value).error ? query.value : draft.value;

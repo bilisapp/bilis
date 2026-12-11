@@ -67,13 +67,18 @@ const completion = computed(() =>
     open.value ? completionAt(props.modelValue, caret.value) : null,
 );
 
+/** An own key only: `@constructor:` must not read `Object.prototype`. */
+const valuesFor = (key: string | null | undefined): string[] =>
+    key && Object.hasOwn(props.attributeValues, key)
+        ? props.attributeValues[key]
+        : [];
+
 const suggestions = computed<LogQuerySuggestion[]>(() =>
     completion.value
         ? suggestionsFor(completion.value, {
               services: props.services,
               attributeKeys: props.attributeKeys,
-              attributeValues:
-                  props.attributeValues[completion.value.key ?? ''] ?? [],
+              attributeValues: valuesFor(completion.value.key),
           })
         : [],
 );
@@ -158,6 +163,13 @@ function sync() {
     caret.value = input.value.selectionStart ?? props.modelValue.length;
     scroll.value = input.value.scrollLeft;
 }
+
+// A chip, the legend or a row can replace the text from outside; the
+// colouring behind the field has to follow the field's scroll after it.
+watch(
+    () => props.modelValue,
+    () => void nextTick(sync),
+);
 
 function onInput() {
     open.value = true;

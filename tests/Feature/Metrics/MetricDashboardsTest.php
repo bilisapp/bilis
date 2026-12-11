@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\TeamRole;
+use App\Http\Requests\Metrics\SaveMetricCardRequest;
 use App\Models\Dashboard;
 use App\Models\MetricCard;
 use App\Models\Project;
 use App\Models\Team;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -191,6 +193,30 @@ test('dashboards are created, renamed and deleted, and deleting one keeps its ca
 
     $this->delete($url)->assertRedirect(route('metrics.dashboards.index', $this->team->slug));
     expect(Dashboard::query()->count())->toBe(0)->and($card->fresh())->not->toBeNull();
+});
+
+test('a dashboard name is unique within its team in the table too, not only in validation', function () {
+    Dashboard::factory()->for($this->team)->create(['name' => 'Ops']);
+    Dashboard::factory()->create(['name' => 'Ops']);
+
+    expect(fn () => Dashboard::factory()->for($this->team)->create(['name' => 'Ops']))
+        ->toThrow(UniqueConstraintViolationException::class);
+});
+
+test('a card refuses filters without attribute names and too many dashboards', function () {
+    $card = [
+        'name' => 'Requests',
+        'metric' => 'http.server.requests',
+        'dashboard_ids' => [],
+    ];
+    $url = route('metrics.cards.store', $this->team->slug);
+
+    $this->post($url, [...$card, 'where' => ['POST']])->assertSessionHasErrors('where');
+    $this->post($url, [...$card, 'dashboard_ids' => range(1, SaveMetricCardRequest::MAX_DASHBOARDS + 1)])
+        ->assertSessionHasErrors('dashboard_ids');
+    $this->post($url, [...$card, 'where' => ['http.request.method' => 'POST']])->assertSessionHasNoErrors();
+
+    expect(MetricCard::query()->sole()->filters)->toBe(['http.request.method' => 'POST']);
 });
 
 test('another team\'s dashboards, cards and projects cannot be reached', function () {

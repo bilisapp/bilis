@@ -104,6 +104,9 @@ test('each kind of term finds the lines it names', function () {
         '@http.status_code:*' => 'ABC',
         '-@http.status_code:*' => 'D',
         '-@http.route:/health' => 'BCD',
+        // A missing attribute reads as '', but an empty value asks for one that is there.
+        '@http.route:""' => '',
+        '@class:"",App\\new\\Card' => 'D',
         // The record's own attribute outranks its resource's.
         '@host.name:web-1' => 'A',
         '@host.name:web-*' => 'AB',

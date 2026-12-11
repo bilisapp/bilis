@@ -87,7 +87,16 @@ const demoDialog = ref<'card' | 'name' | 'picker' | 'delete' | null>(null);
 
 function demoToggleCard(id: number, on: boolean) {
     demoLibrary.value = demoLibrary.value.map((card) =>
-        card.id === id ? { ...card, dashboardIds: on ? [1] : [] } : card,
+        card.id === id
+            ? {
+                  ...card,
+                  dashboardIds: on
+                      ? [...new Set([...card.dashboardIds, 1])]
+                      : card.dashboardIds.filter(
+                            (dashboard) => dashboard !== 1,
+                        ),
+              }
+            : card,
     );
 }
 

@@ -259,6 +259,27 @@ function readTerm(
  * on colouring what it understood while the rest is still being typed.
  */
 export function parseLogQuery(text: string): ParsedLogQuery {
+    const parsed = parseTerms(text);
+
+    // The server refuses a longer query before it parses it. The field's
+    // `maxlength` stops typing past it, but a chip or a row's attribute can
+    // still append its way over, and that has to be refused here, not sent.
+    if (parsed.error === null && text.length > LOG_QUERY_MAX_LENGTH) {
+        return {
+            tokens: parsed.tokens,
+            terms: [],
+            error: {
+                message: `A query can be at most ${LOG_QUERY_MAX_LENGTH} characters.`,
+                start: LOG_QUERY_MAX_LENGTH,
+                end: text.length,
+            },
+        };
+    }
+
+    return parsed;
+}
+
+function parseTerms(text: string): ParsedLogQuery {
     const tokens: LogQueryToken[] = [];
     let at = 0;
 
@@ -348,14 +369,20 @@ export function attributeTerm(
 export function appendTerm(text: string, term: string): string {
     const opposite = term.startsWith('-') ? term.slice(1) : `-${term}`;
     const tokens = parseLogQuery(text).tokens;
-    const written = tokens.map((token) => text.slice(token.start, token.end));
+    const written = (token: LogQueryToken) =>
+        text.slice(token.start, token.end);
 
-    if (written.includes(term)) {
+    if (tokens.some((token) => written(token) === term)) {
         return text;
     }
 
-    return written.includes(opposite)
-        ? written.map((item) => (item === opposite ? term : item)).join(' ')
+    // Spliced into the text rather than rebuilt from the tokens: after a
+    // syntax error the tokens stop, and the rest of the text is still the
+    // reader's.
+    const replaced = tokens.find((token) => written(token) === opposite);
+
+    return replaced
+        ? text.slice(0, replaced.start) + term + text.slice(replaced.end)
         : `${text.trim()} ${term}`.trim();
 }
 
@@ -490,7 +517,9 @@ export function querySingleService(terms: LogQueryTerm[]): string | null {
 
 /** What the service chip says: the one service, or the terms as written. */
 export function queryServiceLabel(text: string): string | null {
-    const { tokens, terms } = parseLogQuery(text);
+    // The tokens, not `terms`: those are empty while another term is broken,
+    // and the chip must not change its spelling because of an unrelated typo.
+    const { tokens } = parseLogQuery(text);
     const services = tokens.filter((token) => token.term.field === 'service');
 
     if (services.length === 0) {
@@ -498,7 +527,7 @@ export function queryServiceLabel(text: string): string | null {
     }
 
     return (
-        querySingleService(terms) ??
+        querySingleService(services.map((token) => token.term)) ??
         services
             .map(
                 (token) =>

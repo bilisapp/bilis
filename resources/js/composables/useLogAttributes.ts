@@ -19,8 +19,10 @@ export type UseLogAttributesReturn = {
 /**
  * What the query bar can complete, asked for when it is first reached for.
  *
- * Each list is fetched once per project and window. A failed request leaves
- * the list empty and is asked again next time: the query runs without it.
+ * Each list is fetched once per team, project and window, and every list is
+ * emptied when that scope changes, so nothing from another scope is offered.
+ * A failed request leaves its list empty and is asked again next time: the
+ * query runs without it.
  */
 export function useLogAttributes(
     scope: () => LogAttributesScope,
@@ -33,12 +35,14 @@ export function useLogAttributes(
 
     watch(
         () => {
-            const { project, from, to } = scope();
+            const { teamSlug, project, from, to } = scope();
 
-            return [project, from, to].join('|');
+            return [teamSlug, project, from, to].join('|');
         },
         () => {
             asked = new Set();
+            keys.value = [];
+            values.value = {};
         },
     );
 
