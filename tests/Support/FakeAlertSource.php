@@ -18,10 +18,10 @@ use Throwable;
  */
 class FakeAlertSource implements AlertSource
 {
-    /** @var list<array{labels: array<string, string>, value: float, events?: int|null, baseline?: float|null}> */
+    /** @var list<array{labels: array<string, string>, value: float, events?: int|null, baseline?: float|null, reading?: float|null}> */
     public array $series = [];
 
-    /** @var list<array{labels: array<string, string>, events: int}> series below the rule's `min_events` */
+    /** @var list<array{labels: array<string, string>, events: int, reading?: float}> series below the rule's `min_events` */
     public array $quiet = [];
 
     /** @var list<AlertExample> what {@see examples()} answers */

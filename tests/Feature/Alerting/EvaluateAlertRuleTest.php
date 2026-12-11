@@ -15,6 +15,7 @@ use App\Services\Alerting\AlertNotifier;
 use App\Services\Alerting\Sources\AlertExample;
 use App\Services\Alerting\Sources\AlertSourceUnavailable;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Exceptions;
 use Tests\Support\FakeAlertSource;
 
 /**
@@ -214,8 +215,8 @@ it('records an error from a failed job only when no evaluation has recorded this
         ->and($this->rule->fresh()->last_evaluated_at->getTimestamp())->toBe($this->at + 60)
         ->and(AlertEvent::query()->count())->toBe(0);
 
-    // Nothing newer: the rule goes err, once.
-    $this->rule->update(['last_evaluated_at' => CarbonImmutable::createFromTimestampUTC($this->at - 60)]);
+    // Nothing newer, and the tick before failed too: the rule says so, once.
+    $this->rule->update(['last_evaluated_at' => CarbonImmutable::createFromTimestampUTC($this->at - 60), 'consecutive_errors' => 1]);
     $job->failed(new RuntimeException('timed out'));
 
     expect($this->rule->fresh()->health)->toBe(AlertRuleHealth::Err)
@@ -223,13 +224,35 @@ it('records an error from a failed job only when no evaluation has recorded this
         ->and(AlertEvent::query()->sole()->type)->toBe(AlertEventType::RuleError);
 });
 
-it('keeps every state and records one rule_error when the source fails', function () {
+it('marks one failed evaluation on the rule but records and sends nothing for it', function () {
+    Exceptions::fake();
+    $this->source->throw = new AlertSourceUnavailable('ClickHouse is overloaded; the window was not read.');
+
+    evaluate($this->rule, $this->at);
+
+    expect($this->rule->fresh()->health)->toBe(AlertRuleHealth::Err);
+
+    // The store answers, then fails once more: never two in a row.
+    $this->source->throw = null;
+    evaluate($this->rule, $this->at + 60);
+    $this->source->throw = new AlertSourceUnavailable('ClickHouse is overloaded; the window was not read.');
+    evaluate($this->rule, $this->at + 120);
+
+    expect(AlertEvent::query()->count())->toBe(0)
+        ->and($this->notifier->events)->toBe([]);
+
+    // The query service reported the cause; the wrapper is not a second issue.
+    Exceptions::assertNothingReported();
+});
+
+it('keeps every state and records one rule_error when the source keeps failing', function () {
     $instance = AlertInstance::factory()->for($this->rule, 'rule')->firing()->withLabels(['service.name' => 'checkout'])->create();
     $before = $instance->fresh()->toArray();
     $this->source->throw = new AlertSourceUnavailable('ClickHouse timed out after 10s');
 
     evaluate($this->rule, $this->at);
     evaluate($this->rule, $this->at + 60);
+    evaluate($this->rule, $this->at + 90);
 
     $rule = $this->rule->fresh();
     $event = AlertEvent::query()->sole();
@@ -276,6 +299,7 @@ it('does not read at all when none of the rule\'s projects are the team\'s', fun
     $this->rule->update(['project_ids' => [Project::factory()->create()->id]]);
 
     evaluate($this->rule, $this->at);
+    evaluate($this->rule, $this->at + 60);
 
     expect($this->source->calls)->toBe([])
         ->and($this->rule->fresh()->health)->toBe(AlertRuleHealth::Err)
@@ -297,6 +321,7 @@ it('records a rule error for an all-projects rule of a team without projects', f
     $this->project->delete();
 
     evaluate($this->rule, $this->at);
+    evaluate($this->rule, $this->at + 60);
 
     expect($this->source->calls)->toBe([])
         ->and($this->rule->fresh()->health)->toBe(AlertRuleHealth::Err)
@@ -476,6 +501,27 @@ describe('what an event says about its reading', function () {
             ->and($event->context)->not->toHaveKey('examples')
             ->and($this->notifier->events)->toHaveCount(1)
             ->and($this->rule->fresh()->health)->toBe(AlertRuleHealth::Ok);
+    });
+
+    it('says a series resolved because it is under the floor, with the reading', function () {
+        $this->rule->forceFill([
+            'query' => ['aggregation' => 'p95', 'compare' => ['offset_seconds' => 604_800], 'min_value' => 500],
+            'threshold' => 2,
+            'keep_firing_for_seconds' => 0,
+        ])->save();
+        $this->source->series = [['labels' => [], 'value' => 3.0, 'events' => 200, 'baseline' => 900.0, 'reading' => 2700.0]];
+
+        evaluate($this->rule, $this->at);
+
+        $this->source->series = [];
+        $this->source->quiet = [['labels' => [], 'events' => 150, 'reading' => 84.0]];
+
+        evaluate($this->rule, $this->at + 60);
+
+        expect(AlertEvent::query()->where('type', AlertEventType::Firing)->sole()->context)
+            ->toMatchArray(['reading' => 2700, 'baseline' => 900, 'compare_offset_seconds' => 604_800])
+            ->and(AlertEvent::query()->where('type', AlertEventType::Resolved)->sole()->context)
+            ->toMatchArray(['below_floor' => true, 'reading' => 84, 'min_value' => 500, 'compare_offset_seconds' => 604_800]);
     });
 
     it('says a series resolved because it fell under min_events, not because nothing arrived', function () {

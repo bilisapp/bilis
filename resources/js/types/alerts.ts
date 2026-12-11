@@ -44,9 +44,18 @@ export type AlertQuery = {
     compare?: AlertCompare | null;
     /** Logs and traces: fewer events than this in the window is no data. */
     min_events?: number | null;
+    /** Compared trace percentiles: a reading under this many ms is never judged. */
+    min_value?: number | null;
 };
 
-export type AlertCompare = { offset_seconds: number };
+export type AlertCompare = {
+    offset_seconds: number;
+    /**
+     * Logs only: compare with the busiest window of a usual day of the past
+     * week instead of the one window `offset_seconds` back.
+     */
+    baseline?: 'daily_peak' | null;
+};
 
 /** The parts of a rule needed to say what it watches, in one line. */
 export type AlertRuleShape = {
@@ -248,6 +257,7 @@ export type AlertEditorOptions = {
     severities: AlertSeverity[];
     maxWindowSeconds: number;
     maxHoldSeconds: number;
+    maxKeepFiringSeconds: number;
     previewHours: number;
 };
 

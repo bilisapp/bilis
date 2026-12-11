@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
     breachRanges,
     canCompare,
+    compareFromValue,
     compareLabel,
+    compareOptions,
+    compareValue,
     conditionHolds,
     describeQuery,
     formatAlertValue,
@@ -308,6 +311,38 @@ describe('baseline comparison and minimum volume', () => {
         expect(
             formatAlertValue(null, 'logs', 'count', { offset_seconds: 86400 }),
         ).toBe('—');
+    });
+
+    it('round-trips a usual day’s peak through the editor, for logs only', () => {
+        const peak = {
+            offset_seconds: 604800,
+            baseline: 'daily_peak' as const,
+        };
+
+        expect(compareFromValue('daily_peak')).toEqual(peak);
+        expect(compareValue(peak)).toBe('daily_peak');
+        expect(compareValue({ offset_seconds: 86400 })).toBe('86400');
+        expect(compareValue(null)).toBeNull();
+        expect(compareLabel(peak)).toBe('a usual day’s peak');
+        expect(compareOptions('logs')).toHaveLength(3);
+        expect(compareOptions('traces')).toHaveLength(2);
+    });
+
+    it('says the floor of a compared percentile', () => {
+        expect(
+            formatCondition({
+                source: 'traces',
+                query: {
+                    aggregation: 'p95',
+                    compare: { offset_seconds: 604800 },
+                    min_events: 100,
+                    min_value: 500,
+                },
+                condition: '>',
+                threshold: 2,
+                forSeconds: 600,
+            }),
+        ).toBe('p95 > 2× last week, over 500 ms for 10m (min 100)');
     });
 
     it('names the baseline', () => {

@@ -677,6 +677,7 @@ class AlertsController extends Controller
             'severities' => AlertSeverity::values(),
             'maxWindowSeconds' => SaveAlertRuleRequest::MAX_WINDOW_SECONDS,
             'maxHoldSeconds' => SaveAlertRuleRequest::MAX_HOLD_SECONDS,
+            'maxKeepFiringSeconds' => SaveAlertRuleRequest::MAX_KEEP_FIRING_SECONDS,
             'previewHours' => self::PREVIEW_HOURS,
         ];
     }
@@ -749,6 +750,7 @@ class AlertsController extends Controller
             'next_evaluation_at' => null,
             'health' => AlertRuleHealth::Unknown,
             'last_error' => null,
+            'consecutive_errors' => 0,
         ];
     }
 
@@ -808,13 +810,23 @@ class AlertsController extends Controller
         if (! isset($query['compare']['offset_seconds'])) {
             unset($query['compare']);
         } else {
-            $query['compare'] = ['offset_seconds' => (int) $query['compare']['offset_seconds']];
+            $query['compare'] = [
+                'offset_seconds' => (int) $query['compare']['offset_seconds'],
+                ...(($query['compare']['baseline'] ?? null) !== null ? ['baseline' => (string) $query['compare']['baseline']] : []),
+            ];
         }
 
         if (($query['min_events'] ?? null) === null) {
             unset($query['min_events']);
         } else {
             $query['min_events'] = (int) $query['min_events'];
+        }
+
+        // Only a compared reading has a floor.
+        if (($query['min_value'] ?? null) === null || ! isset($query['compare'])) {
+            unset($query['min_value']);
+        } else {
+            $query['min_value'] = (float) $query['min_value'];
         }
 
         return $query;

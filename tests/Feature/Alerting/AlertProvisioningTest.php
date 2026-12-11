@@ -115,7 +115,7 @@ it('defines every template so its source and the rule form accept it', function 
         'window_seconds' => ['required', 'integer', 'min:'.SaveAlertRuleRequest::MIN_WINDOW_SECONDS, 'max:'.$maxWindow],
         'interval_seconds' => ['required', 'integer', Rule::in(SaveAlertRuleRequest::INTERVALS)],
         'for_seconds' => ['required', 'integer', 'min:0', 'max:'.SaveAlertRuleRequest::MAX_HOLD_SECONDS],
-        'keep_firing_for_seconds' => ['required', 'integer', 'min:0', 'max:'.SaveAlertRuleRequest::MAX_HOLD_SECONDS],
+        'keep_firing_for_seconds' => ['required', 'integer', 'min:0', 'max:'.SaveAlertRuleRequest::MAX_KEEP_FIRING_SECONDS],
         'no_data_state' => ['required', Rule::enum(NoDataState::class)],
         'severity' => ['required', 'string'],
         ...$source->rules(),
@@ -181,7 +181,7 @@ it('creates only the templates whose data is detected, linked to the issue-alert
         ->and($rule->template_version)->toBe(templateVersion('logs.error_spike'))
         ->and($rule->customized_at)->toBeNull()
         ->and($rule->isTemplate())->toBeTrue()
-        ->and($rule->query['compare'])->toBe(['offset_seconds' => 604_800])
+        ->and($rule->query['compare'])->toBe(['offset_seconds' => 604_800, 'baseline' => 'daily_peak'])
         ->and($rule->notificationChannels->pluck('id')->sort()->values()->all())->toBe(collect([$teamEmail->id, $slack->id])->sort()->values()->all())
         ->and($rule->notificationChannels->pluck('id'))->not->toContain($quiet->id);
 });

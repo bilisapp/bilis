@@ -9,6 +9,7 @@ use App\Models\AlertEvent;
 use App\Models\NotificationChannel;
 use App\Models\Team;
 use App\Services\Alerting\Sources\AlertExample;
+use App\Services\Alerting\Sources\TraceAlertSource;
 use Carbon\CarbonImmutable;
 
 /**
@@ -90,14 +91,14 @@ final readonly class AlertMessage
             : null;
 
         $offset = self::compareOffset($context);
-        $multiple = $offset !== null ? '× '.self::offsetText($offset) : '';
+        $normal = $offset !== null ? self::normalText($context, $offset) : null;
         $examples = $event->type === AlertEventType::Firing ? self::examples($context) : [];
 
         $facts = $isIssue ? self::issueFacts($event, $context) : array_filter([
-            'Value' => $event->value !== null ? self::number($event->value).$multiple : null,
+            'Value' => $event->value !== null ? self::valueText($event, $event->value, $normal) : null,
             'Counted' => self::countedText($event, $context, $offset),
             'Threshold' => $condition !== null && $event->threshold !== null
-                ? $condition->value.' '.self::number($event->threshold).$multiple
+                ? $condition->value.' '.self::valueText($event, $event->threshold, $normal)
                 : null,
             'Severity' => $severity?->value,
             'Window' => $from !== null && $to !== null ? self::windowText($from, $to) : null,
@@ -218,30 +219,33 @@ final readonly class AlertMessage
     {
         $noData = ($context['no_data'] ?? false) === true || $event->value === null;
         $offset = self::compareOffset($context);
-        $multiple = $offset !== null ? '×' : '';
         $comparison = $condition !== null && $event->threshold !== null
-            ? self::comparison($condition).' the threshold of '.self::number($event->threshold).$multiple
+            ? self::comparison($condition).' the threshold of '.($offset !== null ? self::number($event->threshold).'×' : self::valueText($event, $event->threshold))
             : null;
+        $belowFloor = ($context['below_floor'] ?? false) === true && is_numeric($context['reading'] ?? null);
         $belowMinimum = ($context['below_minimum'] ?? false) === true && is_int($context['events'] ?? null);
 
         return match ($event->type) {
             AlertEventType::Firing => match (true) {
                 $noData => 'No data arrived in the window, and the rule treats that as firing.',
                 $offset !== null => self::comparedHeadline($event, $context, $offset, $comparison),
-                $comparison !== null => 'The value is '.self::number((float) $event->value).", {$comparison}.",
-                default => 'The value is '.self::number((float) $event->value).'.',
+                $comparison !== null => 'The value is '.self::valueText($event, (float) $event->value).", {$comparison}.",
+                default => 'The value is '.self::valueText($event, (float) $event->value).'.',
             },
             AlertEventType::Resolved => match (true) {
                 $belowMinimum => 'Resolved: only '.self::rows($context['events'], $context)
                     .' in the window'
                     .(is_int($context['min_events'] ?? null) ? ', under the rule\'s minimum of '.number_format($context['min_events']) : '')
                     .' — too few to judge, so the rule stopped firing.',
+                $belowFloor => 'Resolved: '.self::readingName($event).' is '.self::valueText($event, (float) $context['reading'])
+                    .(is_numeric($context['min_value'] ?? null) ? ', under the rule\'s floor of '.self::valueText($event, (float) $context['min_value']) : '')
+                    .' — too low to matter, whatever it was before.',
                 $noData => in_array($context['source'] ?? null, ['logs', 'traces'], true)
                     ? 'Resolved: nothing matched in the window.'
                     : 'Resolved: no data arrived in the window.',
-                $offset !== null => 'Resolved: back to '.self::number((float) $event->value).'× '.self::offsetText($offset)
+                $offset !== null => 'Resolved: back to '.self::number((float) $event->value).'× '.self::normalText($context, $offset)
                     .(is_int($context['events'] ?? null) ? ' ('.self::rows($context['events'], $context).' in the window)' : '').'.',
-                default => 'Resolved: the value is back to '.self::number((float) $event->value).'.',
+                default => 'Resolved: the value is back to '.self::valueText($event, (float) $event->value).'.',
             },
             AlertEventType::RuleError => 'The rule could not be evaluated: '
                 .(is_string($context['error'] ?? null) ? rtrim($context['error'], '.') : 'unknown error').'.',
@@ -257,15 +261,15 @@ final readonly class AlertMessage
     /**
      * A compared reading in words: `21 matching log lines in the window,
      * against none at the same time last week — 21×, above the threshold of
-     * 3×.` A count names both counts; a ratio or a percentile, whose baseline
-     * is not a count, names the multiple only.
+     * 3×.` A count names both counts, a ratio or a percentile both readings
+     * (the multiple alone on an event recorded before readings were kept).
      *
      * @param  array<string, mixed>  $context
      */
     private static function comparedHeadline(AlertEvent $event, array $context, int $offset, ?string $comparison): string
     {
         $value = self::number((float) $event->value).'×';
-        $then = 'at the same time '.self::offsetText($offset);
+        $then = self::isDailyPeak($context) ? 'at the worst of a usual day' : 'at the same time '.self::offsetText($offset);
         $tail = $comparison !== null ? " — {$value}, {$comparison}." : " — {$value}.";
 
         if (self::isComparedCount($event) && is_int($context['events'] ?? null) && is_numeric($context['baseline'] ?? null)) {
@@ -273,6 +277,11 @@ final readonly class AlertMessage
 
             return ucfirst(self::rows($context['events'], $context)).' in the window, against '
                 .($baseline === 0 ? 'none' : number_format($baseline))." {$then}{$tail}";
+        }
+
+        if (is_numeric($context['reading'] ?? null) && is_numeric($context['baseline'] ?? null)) {
+            return ucfirst(self::readingName($event)).' was '.self::valueText($event, (float) $context['reading'])
+                .', against '.self::valueText($event, (float) $context['baseline'])." {$then}{$tail}";
         }
 
         return "The reading is {$value} what it was {$then}".($comparison !== null ? ", {$comparison}." : '.');
@@ -318,7 +327,7 @@ final readonly class AlertMessage
         $text = self::rows($context['events'], $context).' in the window';
 
         if ($offset !== null && self::isComparedCount($event) && is_numeric($context['baseline'] ?? null)) {
-            $text .= ', '.number_format((int) $context['baseline']).' '.self::offsetText($offset);
+            $text .= ', '.number_format((int) $context['baseline']).' '.(self::isDailyPeak($context) ? 'at the worst of a usual day' : self::offsetText($offset));
         }
 
         return $text;
@@ -332,6 +341,63 @@ final readonly class AlertMessage
         return is_int($context['compare_offset_seconds'] ?? null) && $context['compare_offset_seconds'] > 0
             ? $context['compare_offset_seconds']
             : null;
+    }
+
+    /**
+     * What a compared value is a multiple of: `last week`, or `a usual day's
+     * peak`.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private static function normalText(array $context, int $offset): string
+    {
+        return self::isDailyPeak($context) ? 'a usual day\'s peak' : self::offsetText($offset);
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private static function isDailyPeak(array $context): bool
+    {
+        return ($context['compare_baseline'] ?? null) === TraceAlertSource::DAILY_PEAK;
+    }
+
+    /**
+     * A value in the unit the rule reads, as the app shows it: a multiple of
+     * `$normal` when given, else a share as `96.1%`, a span percentile as
+     * `2.7 s`, anything else as a plain number.
+     */
+    private static function valueText(AlertEvent $event, float $value, ?string $normal = null): string
+    {
+        if ($normal !== null) {
+            return self::number($value).'× '.$normal;
+        }
+
+        $source = $event->rule?->source;
+        $query = $event->rule->query ?? [];
+        $aggregation = (string) ($query['aggregation'] ?? '');
+
+        return match (true) {
+            $source === 'logs' && $aggregation === 'ratio',
+            $source === 'traces' && $aggregation === 'error_ratio',
+            $source === 'metrics' && str_ends_with((string) ($query['metric'] ?? ''), '.utilization') => self::number(round($value * 100, abs($value) < 0.01 ? 2 : 1)).'%',
+            $source === 'traces' && in_array($aggregation, ['p50', 'p95', 'p99'], true) => TraceAlertSource::duration($value),
+            default => self::number($value),
+        };
+    }
+
+    /**
+     * What the rule reads, as a sentence's subject: `p95`, `the error ratio`.
+     */
+    private static function readingName(AlertEvent $event): string
+    {
+        $aggregation = $event->rule?->query['aggregation'] ?? null;
+
+        return match ($aggregation) {
+            'p50', 'p95', 'p99' => $aggregation,
+            'error_ratio' => 'the error ratio',
+            default => 'the reading',
+        };
     }
 
     private static function offsetText(int $seconds): string
@@ -354,9 +420,12 @@ final readonly class AlertMessage
         return [
             'events' => is_int($context['events'] ?? null) ? $context['events'] : null,
             'baseline' => is_numeric($context['baseline'] ?? null) ? (float) $context['baseline'] : null,
+            'value' => is_numeric($context['reading'] ?? null) ? (float) $context['reading'] : null,
             'compare_offset_seconds' => self::compareOffset($context),
+            'compare_baseline' => self::compareOffset($context) === null ? null : (self::isDailyPeak($context) ? TraceAlertSource::DAILY_PEAK : 'same_time'),
             'min_events' => is_int($context['min_events'] ?? null) ? $context['min_events'] : null,
             'below_minimum' => ($context['below_minimum'] ?? false) === true,
+            'below_floor' => ($context['below_floor'] ?? false) === true,
         ];
     }
 

@@ -401,9 +401,12 @@ describe('webhook', function () {
                 'reading' => [
                     'events' => null,
                     'baseline' => null,
+                    'value' => null,
                     'compare_offset_seconds' => null,
+                    'compare_baseline' => null,
                     'min_events' => null,
                     'below_minimum' => false,
+                    'below_floor' => false,
                 ],
                 'examples' => [],
                 'links' => [
@@ -606,9 +609,12 @@ describe('the reading, in words', function () {
             ->and($message->payload['reading'])->toBe([
                 'events' => 21,
                 'baseline' => 0.0,
+                'value' => null,
                 'compare_offset_seconds' => 604_800,
+                'compare_baseline' => 'same_time',
                 'min_events' => 20,
                 'below_minimum' => false,
+                'below_floor' => false,
             ]);
     });
 
@@ -621,7 +627,48 @@ describe('the reading, in words', function () {
             ->toBe('90 matching log lines in the window, against 20 at the same time last week — 4.5×, above the threshold of 3×.');
     });
 
-    it('says a compared percentile as a multiple only', function () {
+    it('says a count against a usual day\'s peak, and keeps the unit on a resolve with no data', function () {
+        $peak = ['compare_offset_seconds' => 604_800, 'compare_baseline' => 'daily_peak'];
+
+        $fired = AlertMessage::fromEvent(eventWithContext($this->rule, AlertEventType::Firing, 3.15, ['events' => 63, 'baseline' => 20.0, ...$peak]));
+
+        expect($fired->headline)->toBe('63 matching log lines in the window, against 20 at the worst of a usual day — 3.15×, above the threshold of 3×.')
+            ->and($fired->facts['Value'])->toBe('3.15× a usual day\'s peak')
+            ->and($fired->facts['Counted'])->toBe('63 matching log lines in the window, 20 at the worst of a usual day')
+            ->and($fired->payload['reading']['compare_baseline'])->toBe('daily_peak');
+
+        $resolved = AlertMessage::fromEvent(eventWithContext($this->rule, AlertEventType::Resolved, null, ['no_data' => true, ...$peak]));
+
+        expect($resolved->facts['Threshold'])->toBe('> 3× a usual day\'s peak');
+    });
+
+    it('says both percentiles of a comparison, and why a fast series resolved', function () {
+        $this->rule->forceFill(['source' => 'traces', 'query' => ['aggregation' => 'p95', 'compare' => ['offset_seconds' => 604_800], 'min_value' => 500], 'threshold' => 2])->save();
+
+        $fired = eventWithContext($this->rule, AlertEventType::Firing, 3.1, [
+            'events' => 218, 'reading' => 2700.0, 'baseline' => 870.0, 'compare_offset_seconds' => 604_800,
+        ]);
+        $resolved = eventWithContext($this->rule, AlertEventType::Resolved, null, [
+            'no_data' => true, 'below_floor' => true, 'events' => 155, 'reading' => 84.0, 'min_value' => 500.0, 'compare_offset_seconds' => 604_800,
+        ]);
+
+        expect(AlertMessage::fromEvent($fired)->headline)
+            ->toBe('P95 was 2.7 s, against 870 ms at the same time last week — 3.1×, above the threshold of 2×.')
+            ->and(AlertMessage::fromEvent($resolved)->headline)
+            ->toBe('Resolved: p95 is 84 ms, under the rule\'s floor of 500 ms — too low to matter, whatever it was before.');
+    });
+
+    it('prints a utilization as a percentage', function () {
+        $this->rule->forceFill(['source' => 'metrics', 'query' => ['metric' => 'system.memory.utilization', 'aggregation' => 'avg'], 'threshold' => 0.95])->save();
+
+        $message = AlertMessage::fromEvent(eventWithContext($this->rule, AlertEventType::Firing, 0.961445, []));
+
+        expect($message->headline)->toContain('The value is 96.1%, above the threshold of')
+            ->and($message->facts['Value'])->toBe('96.1%')
+            ->and($message->payload['value'])->toBe(0.961445);
+    });
+
+    it('says a compared percentile recorded without its reading as a multiple only', function () {
         $this->rule->forceFill(['source' => 'traces', 'query' => ['aggregation' => 'p95', 'compare' => ['offset_seconds' => 86_400]], 'threshold' => 2])->save();
         $event = eventWithContext($this->rule, AlertEventType::Firing, 2.4, [
             'events' => 300, 'baseline' => 410.0, 'compare_offset_seconds' => 86_400,

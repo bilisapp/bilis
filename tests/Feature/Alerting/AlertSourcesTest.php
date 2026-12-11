@@ -315,7 +315,7 @@ describe('examples', function () {
 
             return str_contains($sql, 'ProjectId IN {projectIds:Array(String)}')
                 && str_contains($sql, 'Timestamp < {to:DateTime64(9)}')
-                && str_contains($sql, 'GROUP BY ServiceName, substringUTF8(Body, 1, {signatureLength:UInt32})')
+                && str_contains($sql, "GROUP BY ServiceName, replaceRegexpAll(substringUTF8(Body, 1, {signatureLength:UInt32}), {idPattern:String}, '#')")
                 && str_contains($sql, 'ORDER BY Events DESC LIMIT {exampleLimit:UInt32}')
                 && ! str_contains($sql, "it's")
                 && ! str_contains($sql, 'bilis')

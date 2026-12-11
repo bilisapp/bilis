@@ -27,17 +27,20 @@ return [
         'logs.error_spike' => [
             // v2: keep firing for 30 min, not 10 — a spike that dips under
             // `min_events` for one window no longer resolves and re-fires.
-            'version' => 2,
+            // v3: compare with a usual day's busiest ten minutes, not the same
+            // ten last week — a job that fails every day at no fixed hour was
+            // always "63 against none" and paged daily.
+            'version' => 3,
             'requires' => 'logs',
             'name' => 'Error spike',
-            'why' => 'A service logged more than three times as many errors as in the same ten minutes last week.',
+            'why' => 'A service logged more than three times as many errors in ten minutes as it does at the worst of a usual day.',
             'rule' => [
                 'source' => 'logs',
                 'query' => [
                     'filters' => ['severities' => ['error', 'fatal']],
                     'aggregation' => 'count',
                     'group_by' => 'service.name',
-                    'compare' => ['offset_seconds' => 604_800],
+                    'compare' => ['offset_seconds' => 604_800, 'baseline' => 'daily_peak'],
                     'min_events' => 20,
                 ],
                 'condition' => '>',
@@ -76,10 +79,13 @@ return [
         ],
 
         'traces.latency_regression' => [
-            'version' => 1,
+            // v2: only once p95 is half a second — 35 ms doubling to 80 paged
+            // fifteen times in two days; a p95 over 50 requests is three of
+            // them, so 100; and hold for 30 min instead of resolving between.
+            'version' => 2,
             'requires' => 'traces',
             'name' => 'Slower than last week',
-            'why' => 'A service\'s p95 request time is more than twice what it was at the same time last week.',
+            'why' => 'A service\'s p95 request time is over half a second and more than twice what it was at the same time last week.',
             'rule' => [
                 'source' => 'traces',
                 'query' => [
@@ -87,14 +93,15 @@ return [
                     'aggregation' => 'p95',
                     'group_by' => 'service.name',
                     'compare' => ['offset_seconds' => 604_800],
-                    'min_events' => 50,
+                    'min_events' => 100,
+                    'min_value' => 500,
                 ],
                 'condition' => '>',
                 'threshold' => 2,
                 'window_seconds' => 900,
                 'interval_seconds' => 300,
                 'for_seconds' => 600,
-                'keep_firing_for_seconds' => 0,
+                'keep_firing_for_seconds' => 1800,
                 'no_data_state' => 'inactive',
                 'severity' => 'warning',
             ],
@@ -124,10 +131,12 @@ return [
         ],
 
         'hosts.memory_pressure' => [
-            'version' => 1,
+            // v2: 30 min before firing and 2 h under before resolving — a host
+            // sitting at 93–96% fired and resolved 43 times in five days.
+            'version' => 2,
             'requires' => 'hosts',
             'name' => 'Memory pressure',
-            'why' => 'A host has used more than 95% of its memory for ten minutes.',
+            'why' => 'A host has used more than 95% of its memory for half an hour.',
             'rule' => [
                 'source' => 'metrics',
                 'query' => [
@@ -140,8 +149,8 @@ return [
                 'threshold' => 0.95,
                 'window_seconds' => 600,
                 'interval_seconds' => 300,
-                'for_seconds' => 600,
-                'keep_firing_for_seconds' => 0,
+                'for_seconds' => 1800,
+                'keep_firing_for_seconds' => 7200,
                 'no_data_state' => 'inactive',
                 'severity' => 'warning',
             ],

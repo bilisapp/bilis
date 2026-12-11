@@ -71,6 +71,13 @@ class LogQuery
     private const int ALERT_EXAMPLE_SIGNATURE = 120;
 
     /**
+     * What varies between two lines of the same message: hex ids (a UUID's
+     * parts, a hash) and numbers. A word of only a–f letters needs eight of
+     * them to count as an id.
+     */
+    private const string ALERT_EXAMPLE_IDS = '[0-9a-fA-F]{8,}|[0-9]+';
+
+    /**
      * How many error rows one verification pass reads for a merged fix.
      *
      * Wider than a scan's default: the window runs from the merge to now, so
@@ -1040,8 +1047,8 @@ class LogQuery
      *
      * R4's base predicate from `conditions()` with the user filters appended
      * and the closed-open alert window, like `alertValues()`. One aggregate
-     * read; the body prefix groups "the same message with a different id"
-     * into one line, the way the MCP error summary does. The aliases must not
+     * read; the body prefix, with its numbers and hex ids folded to `#`, groups
+     * "the same message with a different id" into one line. The aliases must not
      * reuse a column name (`Body`, `TraceId`): ClickHouse would read the
      * GROUP BY's `Body` as the aggregate and refuse the statement.
      *
@@ -1057,12 +1064,13 @@ class LogQuery
         [$conditions, $params] = $this->conditions($projectIds, $filters, exclusiveTo: true);
 
         $params['signatureLength'] = self::ALERT_EXAMPLE_SIGNATURE;
+        $params['idPattern'] = self::ALERT_EXAMPLE_IDS;
         $params['exampleLimit'] = max(1, min($limit, 50));
 
         $sql = sprintf(
             'SELECT ServiceName AS Service, any(Body) AS Message, count() AS Events, anyIf(TraceId, TraceId != \'\') AS SampleTrace'
             .' FROM otel_logs WHERE %s'
-            .' GROUP BY ServiceName, substringUTF8(Body, 1, {signatureLength:UInt32})'
+            .' GROUP BY ServiceName, replaceRegexpAll(substringUTF8(Body, 1, {signatureLength:UInt32}), {idPattern:String}, \'#\')'
             .' ORDER BY Events DESC LIMIT {exampleLimit:UInt32}',
             implode(' AND ', $conditions),
         );

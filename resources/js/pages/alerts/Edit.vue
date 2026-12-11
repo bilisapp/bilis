@@ -18,14 +18,18 @@ import {
     ALERT_SEVERITY_LABEL,
     ALERT_SOURCE_LABEL,
     CHANNEL_TYPE_LABEL,
-    COMPARE_OFFSETS,
+    compareFromValue,
+    compareOptions,
+    compareValue,
     HOLD_PRESETS,
+    KEEP_FIRING_PRESETS,
     NO_DATA_LABEL,
     WINDOW_PRESETS,
     canCompare,
     describeQuery,
     formatCondition,
     formatSeconds,
+    isDuration,
     thresholdHint,
 } from '@/lib/alerts';
 import { SEVERITY_DOT_CLASS } from '@/lib/logs';
@@ -133,6 +137,7 @@ function withEmptyFields(
         group_by: query.group_by ?? null,
         compare: query.compare ?? null,
         min_events: query.min_events ?? null,
+        min_value: query.min_value ?? null,
     };
 }
 
@@ -180,15 +185,28 @@ function setQuery(changes: Partial<AlertQuery>) {
     ) {
         form.query = { ...form.query, compare: null };
     }
+
+    // The floor is a duration, and only a compared reading has one.
+    if (form.query.min_value && !hasFloor.value) {
+        form.query = { ...form.query, min_value: null };
+    }
 }
 
-const compareOptions = COMPARE_OFFSETS.map((option) => ({
-    value: String(option.value),
-    label: option.label,
-}));
+const hasFloor = computed(
+    () =>
+        !!form.query.compare && isDuration(form.source, form.query.aggregation),
+);
+
+function setMinValue(value: string | number) {
+    const number = Number(value);
+
+    setQuery({ min_value: number > 0 ? number : null });
+}
+
+const compareChoices = computed(() => compareOptions(form.source));
 
 function setCompare(value: string | null) {
-    setQuery({ compare: value ? { offset_seconds: Number(value) } : null });
+    setQuery({ compare: compareFromValue(value) });
 }
 
 function setMinEvents(value: string | number) {
@@ -389,9 +407,9 @@ const forOptions = computed(() =>
 
 const keepOptions = computed(() =>
     durationOptions(
-        HOLD_PRESETS,
+        KEEP_FIRING_PRESETS,
         form.keep_firing_for_seconds,
-        props.options.maxHoldSeconds,
+        props.options.maxKeepFiringSeconds,
     ),
 );
 
@@ -1129,12 +1147,8 @@ const CHIP_OFF =
                                 canCompare(form.source, form.query.aggregation)
                             "
                             label="Compare"
-                            :model-value="
-                                form.query.compare
-                                    ? String(form.query.compare.offset_seconds)
-                                    : null
-                            "
-                            :options="compareOptions"
+                            :model-value="compareValue(form.query.compare)"
+                            :options="compareChoices"
                             all-label="Nothing — the value itself"
                             all-short="Off"
                             data-test="alert-rule-compare"
@@ -1148,8 +1162,8 @@ const CHIP_OFF =
                                         form.query.aggregation,
                                     )
                                 "
-                                >The threshold becomes a multiple of the same
-                                window back then — 3 is 3× normal.</template
+                                >The threshold becomes a multiple of what is
+                                normal — 3 is 3× normal.</template
                             >
                             <template v-else
                                 >A ratio cannot be compared; use count or
@@ -1177,6 +1191,25 @@ const CHIP_OFF =
                             in the window counts as no data.
                         </p>
                         <InputError :message="queryError('query.min_events')" />
+                    </div>
+                    <div v-if="hasFloor" class="grid content-start gap-2">
+                        <Label for="alert-min-value">Only above (ms)</Label>
+                        <Input
+                            id="alert-min-value"
+                            :model-value="form.query.min_value ?? ''"
+                            type="number"
+                            min="0"
+                            step="any"
+                            class="w-36 font-mono"
+                            placeholder="Any"
+                            data-test="alert-rule-min-value"
+                            @update:model-value="setMinValue"
+                        />
+                        <p class="text-xs text-muted-foreground">
+                            A series faster than this never fires, however much
+                            it slowed down.
+                        </p>
+                        <InputError :message="queryError('query.min_value')" />
                     </div>
                 </div>
 

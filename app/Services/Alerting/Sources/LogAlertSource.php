@@ -15,7 +15,7 @@ use Illuminate\Validation\Rule;
  * Alert rules over log lines, read through {@see LogQuery::alertValues()}.
  *
  * `query`: `{filters: {services?, severities?, search?}, aggregation, group_by?,
- * compare?: {offset_seconds}, min_events?}`.
+ * compare?: {offset_seconds, baseline?}, min_events?}`.
  *
  * - `count` — matching lines in the window;
  * - `rate` — the same, per minute;
@@ -24,7 +24,8 @@ use Illuminate\Validation\Rule;
  *   from checkout" reads as a share of everything checkout logged.
  *
  * `compare` (count and rate) divides the reading by the same reading one day
- * or one week earlier, floored at 1; `min_events` drops a series with fewer
+ * or one week earlier, floored at 1 — or, with `baseline: daily_peak`, by the
+ * busiest window of a usual day of the past week; `min_events` drops a series with fewer
  * matching lines (for `ratio`, lines of the services) as no data.
  */
 final class LogAlertSource implements AlertSource
@@ -102,6 +103,8 @@ final class LogAlertSource implements AlertSource
             'query.aggregation' => ['required', 'string', Rule::in(self::AGGREGATIONS)],
             'query.group_by' => ['sometimes', 'nullable', 'string', Rule::in(self::GROUP_BY)],
             ...$this->baselineRules(uncomparable: ['ratio']),
+            // A usual day needs more than one to be usual.
+            'query.compare.baseline' => ['sometimes', 'nullable', Rule::in([self::DAILY_PEAK]), 'prohibited_if:query.compare.offset_seconds,86400'],
         ];
     }
 
@@ -118,6 +121,20 @@ final class LogAlertSource implements AlertSource
      */
     private function values(array $query, array $projectIds, CarbonImmutable $from, CarbonImmutable $to, ?int $step, int $limit, bool $lowestFirst = false): array
     {
+        if ($this->comparesWithDailyPeak($query)) {
+            $width = $step ?? max(1, $to->getTimestamp() - $from->getTimestamp());
+
+            return $this->comparedWithDailyPeak(
+                $query,
+                $this->window($query, $projectIds, $from, $to, $step, null, $limit, $lowestFirst),
+                $this->labelKey($query),
+                $from,
+                // A preview draws every bucket, judged or not.
+                $step === null ? $this->minEvents($query) : null,
+                fn (CarbonImmutable $since, ?array $groups): array => $this->window($query, $projectIds, $since, $from, $width, $groups, $limit, false),
+            );
+        }
+
         return $this->comparedWithBaseline(
             $query,
             $this->window($query, $projectIds, $from, $to, $step, null, $limit, $lowestFirst),
