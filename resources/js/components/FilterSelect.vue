@@ -7,6 +7,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { cn } from '@/lib/utils';
 
 /**
  * A filter as one chip: "Service  All ⌄".
@@ -27,12 +28,15 @@ const props = withDefaults(
         allShort?: string;
         id?: string;
         dataTest?: string;
+        /** Drop the border (and the label on a phone), for a chip inside another control. */
+        bare?: boolean;
     }>(),
     {
         allLabel: undefined,
         allShort: 'All',
         id: undefined,
         dataTest: undefined,
+        bare: false,
     },
 );
 
@@ -64,11 +68,19 @@ const shown = computed(() => {
     <Select v-model="model">
         <SelectTrigger
             :id="id"
-            class="h-9 gap-1.5 rounded-lg border-border pr-2.5 pl-3 text-sm shadow-none dark:bg-transparent"
+            :class="
+                cn(
+                    'h-9 gap-1.5 rounded-lg border-border pr-2.5 pl-3 text-sm shadow-none dark:bg-transparent',
+                    bare && 'border-transparent bg-transparent hover:bg-muted',
+                )
+            "
             :data-test="dataTest"
             :aria-label="label"
         >
-            <span class="text-muted-foreground">{{ label }}</span>
+            <span
+                :class="cn('text-muted-foreground', bare && 'hidden sm:inline')"
+                >{{ label }}</span
+            >
             <!--
               SelectValue keeps reka's own bookkeeping; the visible text is
               ours, so "all" can read as a short "All" in the chip while the

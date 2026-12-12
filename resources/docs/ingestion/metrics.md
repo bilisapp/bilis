@@ -329,6 +329,9 @@ the choice, send a histogram.
 and span id — so the link from a metric back to a request is kept. An exemplar
 that cannot be stored is dropped on its own; the point it rode on is kept.
 
+A chart worth keeping can be saved to a
+[dashboard](/docs/reference/dashboards).
+
 ## Retention
 
 Metric data points are kept for **30 days**, and the explorer's window is

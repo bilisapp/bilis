@@ -5,6 +5,7 @@ import type {
     HostChart,
     HostFilters,
     LogRangePreset,
+    MetricCard,
     MetricCatalogEntry,
     MetricFilters,
     MetricSeries,
@@ -72,6 +73,8 @@ export type MetricQueryChanges = {
     where?: Record<string, string>;
     group_by?: string | null;
     agg?: string | null;
+    /** The saved card being edited; only ever set by a change, never a filter. */
+    card?: string | null;
     from?: string | null;
     to?: string | null;
 };
@@ -473,6 +476,62 @@ export function escapeHtml(value: string): string {
         .replaceAll('>', '&gt;')
         .replaceAll('"', '&quot;')
         .replaceAll("'", '&#39;');
+}
+
+/**
+ * What every metrics tab shares: the window and the project. A metric, a host
+ * or a dashboard belongs to its own tab and does not travel.
+ */
+export function metricScopeQuery(
+    filters: Pick<MetricFilters, 'project' | 'from' | 'to'>,
+    range: LogRangePreset,
+): Record<string, string> {
+    return {
+        ...metricWindow(filters, range),
+        ...(filters.project ? { project: filters.project } : {}),
+    };
+}
+
+/**
+ * A saved card's query in the explorer, over the window being looked at.
+ * `edit` carries the card along, so saving there changes it instead of making
+ * another.
+ */
+export function cardExplorerQuery(
+    card: MetricCard,
+    window: Pick<MetricFilters, 'from' | 'to'>,
+    range: LogRangePreset,
+    edit = false,
+): Record<string, string> {
+    return metricFilterQuery(
+        { ...card, from: window.from, to: window.to },
+        range,
+        edit ? { card: String(card.id) } : {},
+    );
+}
+
+/** The name a new card is offered: "http.server.requests by http.route". */
+export function suggestedCardName(
+    query: Pick<MetricFilters, 'metric' | 'groupBy'>,
+): string {
+    return query.groupBy
+        ? `${query.metric ?? ''} by ${query.groupBy}`
+        : (query.metric ?? '');
+}
+
+/** A list of ids with one moved a step earlier (-1) or later (1). */
+export function movedCard(ids: number[], id: number, step: -1 | 1): number[] {
+    const from = ids.indexOf(id);
+    const to = from + step;
+
+    if (from === -1 || to < 0 || to >= ids.length) {
+        return ids;
+    }
+
+    const next = [...ids];
+    [next[from], next[to]] = [next[to], next[from]];
+
+    return next;
 }
 
 /**

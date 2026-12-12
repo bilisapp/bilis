@@ -22,7 +22,7 @@ import {
 import {
     hostChartExplorerQuery,
     hostFilterQuery,
-    metricWindow,
+    metricScopeQuery,
 } from '@/lib/metrics';
 import { hosts as metricsHosts, index as metricsIndex } from '@/routes/metrics';
 import type {
@@ -101,18 +101,7 @@ const canReset = computed(
 );
 
 /** What the Explorer tab inherits: the window and the project, no host. */
-const sharedQuery = () => {
-    const query: Record<string, string> = metricWindow(
-        props.filters,
-        range.value,
-    );
-
-    if (props.filters.project) {
-        query.project = props.filters.project;
-    }
-
-    return query;
-};
+const sharedQuery = () => metricScopeQuery(props.filters, range.value);
 
 function apply(
     changes: {

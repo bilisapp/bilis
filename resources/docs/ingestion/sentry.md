@@ -73,8 +73,9 @@ rest of your logs already use rather than the ones on the wire:
 | `tag.*`, `extra.*`, `user.*`, `http.*`        | tags, extras, user, request          |
 | `breadcrumbs`                                 | breadcrumbs, newest first            |
 
-Search them the way you search any attribute — `exception.type` is a good place
-to start when you want one class of failure.
+Search them the way you search any attribute: `@exception.type:TypeError` on the
+Logs page finds one class of failure. See
+[Log search](/docs/reference/log-search) for the rest.
 
 ## What is not stored
 

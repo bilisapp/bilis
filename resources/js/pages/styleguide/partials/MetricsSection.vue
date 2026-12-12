@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue';
+import DashboardCardPicker from '@/components/DashboardCardPicker.vue';
+import DashboardCardTile from '@/components/DashboardCardTile.vue';
+import DashboardNameDialog from '@/components/DashboardNameDialog.vue';
 import HostsTable from '@/components/HostsTable.vue';
+import MetricCardDialog from '@/components/MetricCardDialog.vue';
 import MetricChart from '@/components/MetricChart.vue';
 import MetricsLiveToggle from '@/components/MetricsLiveToggle.vue';
 import MetricsTabs from '@/components/MetricsTabs.vue';
 import MetricsToolbar from '@/components/MetricsToolbar.vue';
+import { Button } from '@/components/ui/button';
 import {
     DEMO_HOST_CPU,
     DEMO_HOSTS,
@@ -19,8 +25,11 @@ import {
     DEMO_METRIC_VALUE,
 } from '@/pages/styleguide/data';
 import type {
+    DashboardCard,
+    DashboardOption,
     LogRangePreset,
     MetricAggregation,
+    MetricLibraryCard,
     MetricSeriesKind,
 } from '@/types';
 import DemoBlock from './DemoBlock.vue';
@@ -43,6 +52,54 @@ const demoAgg = ref<MetricAggregation>('avg');
 const demoRange = ref<LogRangePreset>('1h');
 const demoLive = ref(false);
 const demoHost = ref<string | null>('vps-8d4cfe56');
+
+/** The dashboard demos: the picker's ticks and the tiles' places are live. */
+const demoDashboards: DashboardOption[] = [
+    { id: 1, name: 'Checkout health', cards: 2 },
+    { id: 2, name: 'On-call', cards: 5 },
+];
+const demoLibrary = ref<MetricLibraryCard[]>([
+    {
+        id: 11,
+        name: 'Checkout memory',
+        metric: 'process.memory.usage',
+        project: 'checkout',
+        service: 'checkout-api',
+        where: {},
+        groupBy: null,
+        agg: 'avg',
+        dashboardIds: [1, 2],
+    },
+    {
+        id: 12,
+        name: 'Requests by route',
+        metric: 'http.server.requests',
+        project: 'checkout',
+        service: null,
+        where: {},
+        groupBy: 'http.route',
+        agg: 'avg',
+        dashboardIds: [1],
+    },
+]);
+const demoCard = ref<DashboardCard>({ ...demoLibrary.value[0], width: 'half' });
+const demoDialog = ref<'card' | 'name' | 'picker' | 'delete' | null>(null);
+
+function demoToggleCard(id: number, on: boolean) {
+    demoLibrary.value = demoLibrary.value.map((card) =>
+        card.id === id
+            ? {
+                  ...card,
+                  dashboardIds: on
+                      ? [...new Set([...card.dashboardIds, 1])]
+                      : card.dashboardIds.filter(
+                            (dashboard) => dashboard !== 1,
+                        ),
+              }
+            : card,
+    );
+}
+
 const demoTabQuery = () => ({ project: 'checkout' });
 
 /** The kind follows the picked metric, so the Combine control appears for a level. */
@@ -92,7 +149,7 @@ function resetDemo() {
     <div class="space-y-6">
         <DemoBlock
             title="MetricsTabs"
-            description="the metrics page's two views — Hosts, every machine and a fixed set of charts for one, and the Explorer, one metric with every control — joined like the trace tabs. Only the window and the project travel between them; a host or a metric belongs to its own tab. The query is built when a tab is followed, so a relative window still ends now."
+            description="the metrics page's three views — Hosts, every machine and a fixed set of charts for one; the Explorer, one metric with every control; and Dashboards, the team's saved charts — joined like the trace tabs. Only the window and the project travel between them; a host or a metric belongs to its own tab. The query is built when a tab is followed, so a relative window still ends now."
         >
             <MetricsTabs team-slug="acme" :query="demoTabQuery" />
         </DemoBlock>
@@ -274,6 +331,80 @@ function resetDemo() {
                     height="8rem"
                 />
             </div>
+        </DemoBlock>
+
+        <DemoBlock
+            title="DashboardCardTile"
+            description="a saved card on a dashboard: the titled MetricChart plus a menu. Edit chart and Name and dashboards change the card everywhere it is shown; moving, resizing and removing only touch this dashboard. Full width spans both columns."
+        >
+            <div class="grid gap-10 lg:grid-cols-2">
+                <DashboardCardTile
+                    :card="demoCard"
+                    :series="DEMO_METRIC_VALUE"
+                    edit-href="/styleguide"
+                    explorer-href="/styleguide"
+                    first
+                    @resize="demoCard = { ...demoCard, width: $event }"
+                    @rename="demoDialog = 'card'"
+                />
+                <DashboardCardTile
+                    :card="{ ...demoLibrary[1], width: 'half' }"
+                    edit-href="/styleguide"
+                    explorer-href="/styleguide"
+                    last
+                />
+            </div>
+        </DemoBlock>
+
+        <DemoBlock
+            title="Dashboard dialogs"
+            description="MetricCardDialog saves a chart and ticks the dashboards it goes on, with room to name a new one. DashboardCardPicker is the same mapping from the other side: the team's cards, ticked when they are on this dashboard, saved as they are ticked. DashboardNameDialog names one. ConfirmDeleteDialog is for things cheap to make again; deleting data asks for the name instead."
+        >
+            <div class="flex flex-wrap gap-2">
+                <Button variant="outline" @click="demoDialog = 'card'">
+                    MetricCardDialog
+                </Button>
+                <Button variant="outline" @click="demoDialog = 'picker'">
+                    DashboardCardPicker
+                </Button>
+                <Button variant="outline" @click="demoDialog = 'name'">
+                    DashboardNameDialog
+                </Button>
+                <Button variant="outline" @click="demoDialog = 'delete'">
+                    ConfirmDeleteDialog
+                </Button>
+            </div>
+            <MetricCardDialog
+                :open="demoDialog === 'card'"
+                team-slug="acme"
+                :dashboards="demoDashboards"
+                :query="demoLibrary[0]"
+                :card="demoLibrary[0]"
+                @update:open="demoDialog = null"
+            />
+            <DashboardCardPicker
+                :open="demoDialog === 'picker'"
+                :dashboard-id="1"
+                :cards="demoLibrary"
+                :max="20"
+                explorer-href="/styleguide"
+                @toggle="demoToggleCard"
+                @update:open="demoDialog = null"
+            />
+            <DashboardNameDialog
+                :open="demoDialog === 'name'"
+                team-slug="acme"
+                @update:open="demoDialog = null"
+            />
+            <ConfirmDeleteDialog
+                :open="demoDialog === 'delete'"
+                title="Delete card"
+                @confirm="demoDialog = null"
+                @update:open="demoDialog = null"
+            >
+                This deletes "Checkout memory" and takes it off every dashboard.
+                The metric's data is not touched.
+            </ConfirmDeleteDialog>
         </DemoBlock>
     </div>
 </template>

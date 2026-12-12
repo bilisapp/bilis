@@ -257,8 +257,8 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
             <h2 class="mt-4 text-xl font-semibold tracking-tight">From “something is wrong” to the line that
                 explains it</h2>
             <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                No query language to learn. You ask the way you think — a project, a window of time, a
-                service, a severity — and the answer comes back fast because the storage was designed for
+                Nothing to learn before your first search. You ask the way you think — a project, a window
+                of time, a service, a severity — and the answer comes back fast because the storage was designed for
                 exactly that question. There is no way to write a search that quietly scans the whole table.
             </p>
 
@@ -266,9 +266,12 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
                 <div>
                     <h3 class="text-base font-semibold tracking-tight">Filters that match how you think</h3>
                     <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
-                        A time range, one project, one service, and any combination of the six severities —
-                        trace, debug, info, warn, error, fatal. Every filter lives in the URL, so the search
-                        that found the answer is a link you can paste into the incident channel.
+                        Type a word, or narrow by service, level and the attributes your app sends:
+                        <code class="font-mono text-xs">level:error @http.route:/checkout</code>. Suggestions
+                        fill in the names. Every filter lives in the URL, so the search that found the answer
+                        is a link you can paste into the incident channel.
+                        <a href="{{ route('docs.show', ['section' => 'reference', 'page' => 'log-search']) }}"
+                           class="text-foreground underline underline-offset-4">See the query language</a>.
                     </p>
                 </div>
 
@@ -276,10 +279,11 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
                     <h3 class="text-base font-semibold tracking-tight">Search the text of every line</h3>
                     <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
                         Full-text over every log body, case-insensitive, backed by an index built for it.
-                        One thing worth knowing before you type: it matches whole words, <span
-                            class="text-foreground">not substrings</span> — searching
-                        <code class="font-mono text-xs">timeout</code>
-                        finds the line; searching <code class="font-mono text-xs">imeou</code> does not.
+                        One thing worth knowing before you type: a plain word matches <span
+                            class="text-foreground">whole words</span>, so
+                        <code class="font-mono text-xs">time</code> does not find
+                        <code class="font-mono text-xs">timeout</code>. Add a star,
+                        <code class="font-mono text-xs">time*</code>, and it does.
                     </p>
                 </div>
 
@@ -556,7 +560,7 @@ php artisan clickhouse:migrate</pre>
                 @foreach ([
                     'Written is not backed up' => 'A 200 or 202 is only sent once the batch is in the table, and a failed write is a 503 your exporter retries. What that cannot cover is the machine: one node, no replication, and the last few seconds of writes live in the page cache before the disk has them. A power cut can take those, and a lost disk takes everything. Back up the volume.',
                     'Retention is one table-wide TTL' => 'Thirty days by default, dropped a whole partition at a time. Spans and metric data points get the same 30; trace summaries — the rows behind the trace list — keep 90, so a trace outlives its own waterfall. It is a property of the ClickHouse tables, not a per-project setting.',
-                    'Search is token-based' => 'Whole tokens, case-insensitively, over the log body. Not substrings and not regular expressions.',
+                    'Search is token-based' => 'A plain word of three or more letters and digits matches whole tokens, case-insensitively, over the log body. A * matches part of a word and quotes match a phrase, both more slowly. There are no regular expressions.',
                     'One node, and no replication' => 'Plain MergeTree on a single box. Replication needs Keeper, and a replicated table with unreachable Keeper goes read-only — a failure mode without redundancy on one machine. Replication would not be a backup anyway; back the table up to object storage from day one.',
                     'Volume control belongs to the sender' => 'Bilis stores what arrives. There is no server-side sampling and no ingest-side downsampling, and none is planned — dropping data you deliberately sent is a surprising way to protect a disk you own. Filter and sample in the SDK or collector instead.',
                     'The rate limit shapes requests, not volume' => 'It counts HTTP requests per key, so a well-batched project can still fill the disk without ever seeing a 429. There is no per-project ingest quota yet.',
@@ -598,7 +602,7 @@ php artisan clickhouse:migrate</pre>
                         @foreach ([
                             ['Alerting', 'The stack should tell you when to look. Until it does, keep whatever already pages you.'],
                             ['AI that reads your logs', 'The point of the roadmap: software that spots the error that matters, explains it, and helps you fix it — on your infrastructure, where your data already is.'],
-                            ['Dashboards you can shape yourself', 'For now: the built-in overview, and a URL — every filter combination is a link you can bookmark.'],
+                            ['Logs and traces on dashboards', 'Metric charts can be saved to team dashboards today. For logs and traces, every filter combination is a link you can bookmark.'],
                         ] as [$item, $instead])
                             <li class="grid gap-1 py-4">
                                 <span class="flex items-baseline gap-3 text-sm font-medium">

@@ -69,3 +69,6 @@ Alias the aggregates away from the target's column names and map by position:
 
 ## ClickHouse server must be >= 26.9 — 26.3 breaks deduplicated async inserts
 ClickHouse 26.3 throws `Code: 49 Invalid partition key size: 0 (LOGICAL_ERROR) While executing WaitForAsyncInsert` when one async-insert flush holds a retried (already-written) batch next to new rows: every insert in that flush fails, the collector retries the same batch, and it loops for minutes (prod 2026-11-07..15, otel_logs + otel_metrics_sum). Reproduced on 26.3.63, absent on 26.9.28 with dedup still working. Turning dedup off (`deduplicate_insert`/`async_insert_deduplicate`) hides it but writes duplicates — never the fix. Keep `docker-compose.yml` on 26.9+, and re-run the concurrent dup+new async insert check before moving to any other version.
+
+## A String parameter decodes backslash escapes
+ClickHouse reads `App\timeout` bound as `{x:String}` with a tab in it. Pass any value that can hold a backslash (class names, paths, LIKE patterns) through `ClickHouseParameters::string()`. `Array(String)` values go through `stringArray()` only; escaping those twice breaks them.

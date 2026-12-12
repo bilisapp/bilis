@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
     bucketLabel,
+    cardExplorerQuery,
     catalogByType,
     escapeHtml,
     formatCompactNumber,
@@ -11,9 +12,12 @@ import {
     liveRefreshMs,
     metricFilterQuery,
     metricReading,
+    metricScopeQuery,
     metricUnitLabel,
+    movedCard,
     ratioMagnitude,
     seriesName,
+    suggestedCardName,
     suggestedMetrics,
     visibleSeries,
     withoutOpenBucket,
@@ -499,5 +503,61 @@ describe('withoutOpenBucket', () => {
         const empty = result({ kind: 'rate', buckets: [], series: [] });
 
         expect(withoutOpenBucket(empty)).toBe(empty);
+    });
+});
+
+describe('saved cards', () => {
+    const card = {
+        id: 12,
+        name: 'Requests by route',
+        project: 'checkout',
+        service: 'api',
+        metric: 'http.server.requests',
+        where: { 'http.request.method': 'POST' },
+        groupBy: 'http.route',
+        agg: 'max' as const,
+    };
+    const window = {
+        from: '2026-01-01T00:00:00Z',
+        to: '2026-01-02T03:00:00Z',
+    };
+
+    it('opens in the explorer as the chart it was saved from', () => {
+        expect(cardExplorerQuery(card, window, 'custom')).toEqual({
+            project: 'checkout',
+            service: 'api',
+            metric: 'http.server.requests',
+            group_by: 'http.route',
+            agg: 'max',
+            'where[http.request.method]': 'POST',
+            ...window,
+        });
+    });
+
+    it('carries the card only when it is being edited', () => {
+        expect(cardExplorerQuery(card, window, 'custom', true).card).toBe('12');
+    });
+
+    it('shares only the window and project between tabs', () => {
+        expect(
+            metricScopeQuery({ project: null, ...window }, 'custom'),
+        ).toEqual(window);
+        expect(
+            metricScopeQuery({ project: 'checkout', ...window }, 'custom'),
+        ).toEqual({ ...window, project: 'checkout' });
+    });
+
+    it('suggests a name from the metric and its split', () => {
+        expect(suggestedCardName(card)).toBe(
+            'http.server.requests by http.route',
+        );
+        expect(suggestedCardName({ metric: 'cpu', groupBy: null })).toBe('cpu');
+    });
+
+    it('moves a card one step and stops at either end', () => {
+        expect(movedCard([1, 2, 3], 3, -1)).toEqual([1, 3, 2]);
+        expect(movedCard([1, 2, 3], 1, 1)).toEqual([2, 1, 3]);
+        expect(movedCard([1, 2, 3], 1, -1)).toEqual([1, 2, 3]);
+        expect(movedCard([1, 2, 3], 9, 1)).toEqual([1, 2, 3]);
     });
 });
