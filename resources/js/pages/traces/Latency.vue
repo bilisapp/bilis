@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Head, router, usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
+import CopyableSnippet from '@/components/CopyableSnippet.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import ServiceLatencySection from '@/components/ServiceLatencySection.vue';
+import SetupPanel from '@/components/SetupPanel.vue';
 import TracesTabs from '@/components/TracesTabs.vue';
 import TracesToolbar from '@/components/TracesToolbar.vue';
 import {
@@ -10,7 +12,9 @@ import {
     presetForRange,
     RANGE_PRESETS,
 } from '@/lib/logs';
+import { tracesExporterSnippet } from '@/lib/setup';
 import { traceFilterQuery } from '@/lib/traces';
+import { show as docsShow } from '@/routes/docs';
 import {
     index as tracesIndex,
     latency as tracesLatency,
@@ -55,6 +59,14 @@ defineOptions({
 const page = usePage();
 
 const teamSlug = computed(() => page.props.currentTeam?.slug ?? '');
+
+const tracesSnippet = computed(() =>
+    tracesExporterSnippet(
+        typeof window === 'undefined' ? '' : window.location.origin,
+    ),
+);
+
+const tracesDocsHref = docsShow({ section: 'ingestion', page: 'traces' }).url;
 
 const range = computed<LogRangePreset>(() =>
     presetForRange(props.filters.from, props.filters.to),
@@ -192,19 +204,28 @@ function reset() {
           Never having sent a span is a setup problem, and it reads the same way
           here as it does on the list rather than as an empty chart.
         -->
-        <div
+        <SetupPanel
             v-if="!hasTraces"
-            class="flex flex-col gap-2 border-t px-4 py-8 md:px-10"
+            class="border-t"
+            title="Send your first trace"
+            signal="traces"
+            :team-slug="teamSlug"
+            :projects="projects"
+            :docs-href="tracesDocsHref"
+            docs-label="Sending traces"
             data-test="latency-empty-never"
         >
-            <p class="text-sm font-medium text-foreground">No traces yet</p>
-            <p class="max-w-prose text-sm text-muted-foreground">
-                Point an OpenTelemetry exporter at
-                <code class="font-mono">/api/v1/traces</code> over OTLP/HTTP
-                with a project API key. Latency appears here as soon as spans
-                arrive.
-            </p>
-        </div>
+            <template #description>
+                Latency per service is worked out from the spans you send. Point
+                any OpenTelemetry SDK or Collector at
+                <code class="font-mono">/api/v1/traces</code> over OTLP/HTTP —
+                not gRPC.
+            </template>
+            <CopyableSnippet
+                :value="tracesSnippet"
+                label="Copy exporter settings"
+            />
+        </SetupPanel>
 
         <ServiceLatencySection v-else :latency="serviceLatency" />
     </div>

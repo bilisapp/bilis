@@ -11,6 +11,7 @@ import BrowserOriginsCard from '@/components/BrowserOriginsCard.vue';
 import ConnectAgentCallout from '@/components/ConnectAgentCallout.vue';
 import ConnectAgentCard from '@/components/ConnectAgentCard.vue';
 import ConnectAgentDialog from '@/components/ConnectAgentDialog.vue';
+import CopyableSnippet from '@/components/CopyableSnippet.vue';
 import CopyableValue from '@/components/CopyableValue.vue';
 import ErrorMonitoringSetup from '@/components/ErrorMonitoringSetup.vue';
 import GetStartedPanel from '@/components/GetStartedPanel.vue';
@@ -29,12 +30,14 @@ import PlaceholderPattern from '@/components/PlaceholderPattern.vue';
 import PlanUsageCard from '@/components/PlanUsageCard.vue';
 import RunAutofixModal from '@/components/RunAutofixModal.vue';
 import ServerInstallCommand from '@/components/ServerInstallCommand.vue';
+import SetupPanel from '@/components/SetupPanel.vue';
 import TextLink from '@/components/TextLink.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { appendTerm, withService } from '@/lib/logQuery';
 import { SEVERITY_LEVELS } from '@/lib/logs';
+import { tracesExporterSnippet } from '@/lib/setup';
 import {
     demoHistogram,
     demoIngestRate,
@@ -282,6 +285,55 @@ const onHistogramZoom = (window: { from: string; to: string }) => {
                 :projects="demoProjects"
                 team-slug="bilis"
                 origin="https://bilis.app"
+            />
+        </DemoBlock>
+
+        <DemoBlock
+            title="SetupPanel — no projects"
+            description="every section's never-had-data state shares this shell. Without a project there is no key and so no way in: the panel's only job is to make one."
+        >
+            <SetupPanel
+                class="w-full border-t"
+                title="Send your first trace"
+                signal="traces"
+                team-slug="bilis"
+                :projects="[]"
+            />
+        </DemoBlock>
+
+        <DemoBlock
+            title="SetupPanel — set up this section"
+            description="with projects, the section's own instructions go in the slot (here the trace exporter; issues put ErrorMonitoringSetup there, hosts ServerInstallCommand), with a project picker, the way to its API keys and the guide. The waiting line is only passed by pages that refresh themselves behind it."
+        >
+            <SetupPanel
+                class="w-full border-t"
+                title="Send your first trace"
+                signal="traces"
+                team-slug="bilis"
+                :projects="demoProjects"
+                docs-href="/docs/ingestion/traces"
+                docs-label="Sending traces"
+                waiting="Waiting for your first span — this list fills in the moment one arrives."
+            >
+                <template #description>
+                    Point any OpenTelemetry SDK or Collector at
+                    <code class="font-mono">/api/v1/traces</code> over
+                    OTLP/HTTP.
+                </template>
+                <CopyableSnippet
+                    :value="tracesExporterSnippet('https://bilis.app')"
+                    label="Copy exporter settings"
+                />
+            </SetupPanel>
+        </DemoBlock>
+
+        <DemoBlock
+            title="CopyableSnippet"
+            description="the multi-line sibling of CopyableValue: an env file or config excerpt with a copy button in its corner, falling back to execCommand on plain-http installs"
+        >
+            <CopyableSnippet
+                class="w-full max-w-xl"
+                :value="tracesExporterSnippet('https://bilis.app')"
             />
         </DemoBlock>
 

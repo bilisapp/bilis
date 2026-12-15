@@ -132,14 +132,39 @@ const dashboardsOf = (card: MetricLibraryCard) =>
                 </Button>
             </template>
 
-            <SurfaceMessage
+            <div
                 v-if="dashboards.length === 0"
-                title="No dashboards yet"
+                class="flex flex-col items-start gap-4 px-4 py-8 md:px-10"
                 data-test="dashboards-empty"
             >
-                Create one here, or chart a metric in the explorer and choose
-                Add to dashboard.
-            </SurfaceMessage>
+                <SurfaceMessage title="No dashboards yet" :inset="false">
+                    A dashboard puts saved metric charts side by side. Create
+                    one here, or chart a metric in the explorer and choose Add
+                    to dashboard.
+                </SurfaceMessage>
+                <div class="flex flex-wrap items-center gap-2">
+                    <Button
+                        data-test="dashboards-empty-new"
+                        @click="creating = true"
+                    >
+                        <Plus /> New dashboard
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        class="text-muted-foreground"
+                        as-child
+                    >
+                        <Link
+                            :href="
+                                metricsIndex(teamSlug, { query: sharedQuery() })
+                            "
+                            data-test="dashboards-empty-explorer"
+                        >
+                            Open the explorer
+                        </Link>
+                    </Button>
+                </div>
+            </div>
             <Link
                 v-for="dashboard in dashboards"
                 v-else

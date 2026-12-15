@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { Head, router, usePage } from '@inertiajs/vue3';
 import { Bot } from '@lucide/vue';
 import { computed, nextTick, watch } from 'vue';
 import BarSparkline from '@/components/BarSparkline.vue';
 import ConnectAgentDialog from '@/components/ConnectAgentDialog.vue';
+import ErrorMonitoringSetup from '@/components/ErrorMonitoringSetup.vue';
 import IssueListRow from '@/components/IssueListRow.vue';
 import IssuesToolbar from '@/components/IssuesToolbar.vue';
 import KeyHint from '@/components/KeyHint.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SegmentedControl from '@/components/SegmentedControl.vue';
+import SetupPanel from '@/components/SetupPanel.vue';
 import StorageBusy from '@/components/StorageBusy.vue';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -21,7 +23,6 @@ import {
     issueHref,
 } from '@/lib/issues';
 import { index as issuesIndex } from '@/routes/issues';
-import { index as projectsIndex } from '@/routes/projects';
 import type {
     IssueFilters,
     IssueListResult,
@@ -330,43 +331,28 @@ watch(cursor, (index) => {
             />
 
             <!--
-              Three empty states, each a different fact: no project to report
-              into, a team that has never sent an exception, and a window with
-              nothing in it.
+              Two setup steps and an empty window, each a different fact: no
+              project to report into (SetupPanel's first step), a team that has
+              never sent an exception, and a window with nothing in it.
             -->
-            <div
-                v-else-if="!hasProjects"
-                class="flex flex-col gap-2 px-4 py-8 md:px-10"
-                data-test="issues-empty-projects"
-            >
-                <p class="text-sm font-medium">No projects yet</p>
-                <p class="max-w-prose text-sm text-muted-foreground">
-                    Issues group the exceptions a project reports.
-                    <Link
-                        :href="projectsIndex(teamSlug).url"
-                        class="underline underline-offset-4 hover:text-foreground"
-                    >
-                        Create a project
-                    </Link>
-                    to get an API key and a DSN.
-                </p>
-            </div>
-
-            <div
-                v-else-if="!hasIssues"
-                class="flex flex-col gap-2 px-4 py-8 md:px-10"
+            <SetupPanel
+                v-else-if="!hasProjects || !hasIssues"
+                title="Report your first exception"
+                signal="exceptions"
+                :team-slug="teamSlug"
+                :projects="projects"
                 data-test="issues-empty-never"
             >
-                <p class="text-sm font-medium">No exceptions yet</p>
-                <p class="max-w-prose text-sm text-muted-foreground">
+                <template #description>
                     An issue is every occurrence of one exception, grouped by
                     its type and stack. Point an error-reporting SDK at a
                     project's DSN, or log exceptions at ERROR with
                     <code class="font-mono">exception.type</code> and
-                    <code class="font-mono">exception.stacktrace</code> — the
-                    project page has the setup for both.
-                </p>
-            </div>
+                    <code class="font-mono">exception.stacktrace</code>. The
+                    project page shows the DSN for each of its keys.
+                </template>
+                <ErrorMonitoringSetup />
+            </SetupPanel>
 
             <p
                 v-else-if="issues.length === 0"

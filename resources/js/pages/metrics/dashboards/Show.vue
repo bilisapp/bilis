@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, router, usePage } from '@inertiajs/vue3';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import { MoreHorizontal, Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog.vue';
@@ -283,15 +283,35 @@ function confirmDelete() {
             </div>
         </div>
 
-        <SurfaceMessage
+        <div
             v-if="cards.length === 0"
-            title="Nothing on this dashboard yet"
-            class="border-t"
+            class="flex flex-col items-start gap-4 border-t px-4 py-8 md:px-10"
             data-test="dashboard-empty"
         >
-            Choose Add card to put a saved chart here, or make a new one in the
-            explorer.
-        </SurfaceMessage>
+            <SurfaceMessage
+                title="Nothing on this dashboard yet"
+                :inset="false"
+            >
+                Put a saved chart here, or chart a metric in the explorer and
+                choose Add to dashboard.
+            </SurfaceMessage>
+            <div class="flex flex-wrap items-center gap-2">
+                <Button
+                    data-test="dashboard-empty-add-card"
+                    @click="picking = true"
+                >
+                    <Plus /> Add card
+                </Button>
+                <Button variant="ghost" class="text-muted-foreground" as-child>
+                    <Link
+                        :href="newCardHref"
+                        data-test="dashboard-empty-explorer"
+                    >
+                        Chart a metric
+                    </Link>
+                </Button>
+            </div>
+        </div>
 
         <section
             v-else

@@ -10,6 +10,7 @@ import MetricsTabs from '@/components/MetricsTabs.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import SectionHeader from '@/components/SectionHeader.vue';
 import ServerInstallCommand from '@/components/ServerInstallCommand.vue';
+import SetupPanel from '@/components/SetupPanel.vue';
 import StorageBusy from '@/components/StorageBusy.vue';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -251,21 +252,23 @@ const chartGroups = computed(() => {
           Never having sent host metrics is a setup step, not an empty window:
           it gets the one command that fixes it.
         -->
-        <section
+        <SetupPanel
             v-if="!hasHosts"
-            class="flex flex-col gap-3 border-t px-4 py-8 md:px-10"
+            class="border-t"
+            title="Monitor your first server"
+            signal="hosts"
+            :team-slug="teamSlug"
+            :projects="projects"
             data-test="hosts-empty-never"
         >
-            <p class="text-sm font-medium text-foreground">No hosts yet</p>
-            <p class="max-w-prose text-sm text-muted-foreground">
+            <template #description>
                 Run the agent on a Linux server — or any Collector with the
                 host-metrics receiver — and it appears here within a minute:
-                CPU, memory, disks, network and its Docker containers. Use one
-                of a project's API keys; the key-created dialog fills it in for
-                you.
-            </p>
-            <ServerInstallCommand class="max-w-3xl" />
-        </section>
+                CPU, memory, disks, network and its Docker containers. The
+                dialog shown when you create a key fills the key in for you.
+            </template>
+            <ServerInstallCommand />
+        </SetupPanel>
 
         <template v-else>
             <div class="px-4 pb-5 md:px-10">
