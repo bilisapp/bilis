@@ -13,13 +13,15 @@ use Illuminate\Validation\Rule;
  * Alert rules over spans, read through {@see TraceQuery::alertValues()}.
  *
  * `query`: `{filters: {services?, span_name?, kind?}, aggregation, group_by?,
- * compare?: {offset_seconds}, min_events?}`.
+ * compare?: {offset_seconds}, min_events?, min_value?}`.
  * `count` is spans, `error_ratio` the share with `StatusCode = 'Error'` (R10),
  * `p50`/`p95`/`p99` the span `Duration` in milliseconds. `compare` divides any
  * of them by the same reading one day or one week earlier. Only a `count`
  * baseline is floored at 1; an `error_ratio` or percentile with no baseline
  * reading (no spans then, or 0) has no data that evaluation. `min_events`
- * drops a series with fewer spans as no data.
+ * drops a series with fewer spans as no data, and `min_value` (milliseconds,
+ * compared percentiles only) one whose percentile is under it: a multiple of a
+ * fast reading is still fast.
  *
  * A span read is a scan of the window, so an evaluated window may be at most
  * {@see MAX_WINDOW_SECONDS}; a longer one is refused as unavailable rather
@@ -59,9 +61,9 @@ final class TraceAlertSource implements AlertSource
         );
 
         return new AlertReading(
-            $this->instances($rows, $labelKey, $this->minEvents($query)),
+            $this->instances($rows, $labelKey, $this->minEvents($query), $this->minValue($query)),
             $truncated,
-            $this->quiet($rows, $labelKey, $this->minEvents($query)),
+            $this->quiet($rows, $labelKey, $this->minEvents($query), $this->minValue($query)),
         );
     }
 
@@ -119,7 +121,7 @@ final class TraceAlertSource implements AlertSource
     /**
      * Milliseconds as a person reads them: `840 ms`, `1.2 s`.
      */
-    private static function duration(float $milliseconds): string
+    public static function duration(float $milliseconds): string
     {
         return $milliseconds >= 1000
             ? rtrim(rtrim(number_format($milliseconds / 1000, 1, '.', ''), '0'), '.').' s'
@@ -138,6 +140,7 @@ final class TraceAlertSource implements AlertSource
             'query.aggregation' => ['required', 'string', Rule::in(self::AGGREGATIONS)],
             'query.group_by' => ['sometimes', 'nullable', 'string', Rule::in(self::GROUP_BY)],
             ...$this->baselineRules(),
+            'query.min_value' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:1000000000', 'prohibited_if:query.aggregation,count,error_ratio'],
         ];
     }
 

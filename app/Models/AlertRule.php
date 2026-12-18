@@ -49,6 +49,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_evaluated_at
  * @property AlertRuleHealth $health
  * @property string|null $last_error
+ * @property int $consecutive_errors failed evaluations since the last good one
  * @property int|null $created_by
  * @property string|null $template_key
  * @property int|null $template_version
@@ -81,6 +82,7 @@ use Illuminate\Support\Carbon;
     'last_evaluated_at',
     'health',
     'last_error',
+    'consecutive_errors',
     'created_by',
     'template_key',
     'template_version',
@@ -203,6 +205,7 @@ class AlertRule extends Model
             'next_evaluation_at' => 'datetime',
             'last_evaluated_at' => 'datetime',
             'health' => AlertRuleHealth::class,
+            'consecutive_errors' => 'integer',
             'template_version' => 'integer',
             'customized_at' => 'datetime',
         ];

@@ -531,6 +531,68 @@ describe('baseline comparison and minimum volume (logs)', function () {
     });
 });
 
+describe('a usual day\'s peak (logs)', function () {
+    beforeEach(function () {
+        $this->from = $this->to->subMinutes(10);
+        $rows = [];
+
+        // `nightly` fails 12 times at once, at a different hour on each of the
+        // last five days; `flaky` had one very bad day; `fresh` never failed.
+        foreach ([1 => 3, 2 => 7, 3 => 11, 4 => 15, 5 => 19] as $day => $hour) {
+            $at = $this->from->subDays($day)->addHours($hour);
+            array_push($rows, ...array_fill(0, 12, alertLiveLog($this->projectId, $at, 'nightly', 17, 'token expired')));
+        }
+
+        array_push($rows, ...array_fill(0, 100, alertLiveLog($this->projectId, $this->from->subDays(2)->addHour(), 'flaky', 17, 'outage')));
+        // Another project's history, and anything older than the week, is never read.
+        array_push($rows, ...array_fill(0, 50, alertLiveLog($this->otherProjectId, $this->from->subDay(), 'fresh', 17, 'elsewhere')));
+        array_push($rows, ...array_fill(0, 50, alertLiveLog($this->projectId, $this->from->subDays(9), 'fresh', 17, 'too old')));
+
+        foreach (['nightly' => 24, 'flaky' => 24, 'fresh' => 24, 'quiet' => 3] as $service => $count) {
+            array_push($rows, ...array_fill(0, $count, alertLiveLog($this->projectId, $this->from->addMinute(), $service, 17, 'now')));
+        }
+
+        $this->client->insert('otel_logs', $rows);
+        $this->query = [
+            'filters' => ['severities' => ['error', 'fatal']],
+            'aggregation' => 'count',
+            'group_by' => 'service.name',
+            'compare' => ['offset_seconds' => 604800, 'baseline' => 'daily_peak'],
+            'min_events' => 20,
+        ];
+    });
+
+    it('knows a daily burst at no fixed hour, and is not fooled by one bad day', function () {
+        expect(alertLiveByLabel(alertLiveEvaluate($this, 'logs', $this->query, $this->from), 'service.name'))
+            ->toBe(['flaky' => 24.0, 'fresh' => 24.0, 'nightly' => 2.0]);
+    });
+
+    it('reads ungrouped, and previews against the same baseline', function () {
+        $ungrouped = alertLiveEvaluate($this, 'logs', [...$this->query, 'group_by' => null, 'filters' => ['services' => ['nightly']]], $this->from);
+
+        expect($ungrouped)->toBe([['labels' => [], 'value' => 2.0]]);
+
+        $rule = AlertRule::factory()->make(['source' => 'logs', 'query' => $this->query]);
+        $lines = app(LogAlertSource::class)->preview($rule, [$this->projectId], $this->from, $this->to, 600);
+        $nightly = collect($lines)->firstWhere('labels', ['service.name' => 'nightly']);
+
+        expect(max(array_column($nightly['points'], 1)))->toBe(2.0);
+    });
+
+    it('names one message once, however its ids differ', function () {
+        $this->client->insert('otel_logs', [
+            alertLiveLog($this->projectId, $this->from, 'push', 17, '410 {"reason":"ExpiredToken","timestamp":1780055691000}'),
+            alertLiveLog($this->projectId, $this->from, 'push', 17, '410 {"reason":"ExpiredToken","timestamp":1778484628000}'),
+            alertLiveLog($this->projectId, $this->from, 'push', 17, 'Job 0af76519-16cd-43dd-8448-eb211c80319c failed'),
+        ]);
+
+        $rule = AlertRule::factory()->make(['source' => 'logs', 'query' => $this->query]);
+        $examples = app(LogAlertSource::class)->examples($rule, [$this->projectId], ['service.name' => 'push'], $this->from, $this->to, 5);
+
+        expect(array_map(fn ($example): int => $example->count, $examples))->toBe([2, 1]);
+    });
+});
+
 describe('baseline comparison and minimum volume (traces)', function () {
     beforeEach(function () {
         $from = $this->to->subMinutes(5);
@@ -566,6 +628,18 @@ describe('baseline comparison and minimum volume (traces)', function () {
         expect($evaluate('error_ratio'))->toBe(['api' => 2.0])
             ->and($evaluate('p95'))->toBe(['api' => 2.0])
             ->and($evaluate('count'))->toBe(['api' => 1.0, 'web' => 1.0]);
+    });
+
+    it('never judges a percentile under min_value, and says what it read', function () {
+        $query = ['aggregation' => 'p95', 'group_by' => 'service.name', 'filters' => ['services' => ['api']], 'compare' => ['offset_seconds' => 604800]];
+        $read = fn (int $floor) => app(TraceAlertSource::class)->evaluate(
+            AlertRule::factory()->make(['source' => 'traces', 'query' => [...$query, 'min_value' => $floor]]),
+            [$this->projectId], $this->from, $this->to,
+        );
+
+        expect($read(900)->series[0])->toMatchArray(['value' => 2.0, 'reading' => 1000.0, 'baseline' => 500.0])
+            ->and($read(1500)->series)->toBe([])
+            ->and($read(1500)->quiet)->toBe([['labels' => ['service.name' => 'api'], 'events' => 4, 'reading' => 1000.0]]);
     });
 
     it('compares ungrouped and drops a series below min_events', function () {

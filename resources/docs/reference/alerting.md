@@ -27,14 +27,14 @@ next check (every 15 minutes):
 New recommended rules send to every enabled channel that has issue events on —
 the Team email channel, or wherever you moved your issue alerts.
 
-| Rule                       | Watches                                      | Fires when                                                                                            | Why                                                                              |
-| -------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **Error spike**            | error and fatal log lines, per service       | more than **3× as many** as in the same 10 minutes last week, with at least 20 errors (warning)       | catches a bad deploy or a failing dependency, whatever your usual error level is |
-| **High error rate**        | server spans, per service                    | more than **5 %** of at least 50 requests in 10 minutes failed, for 5 minutes (critical)              | your users are seeing errors                                                     |
-| **Slower than last week**  | p95 duration of server spans, per service    | more than **2× last week's** p95 over 15 minutes, with at least 50 requests, for 10 minutes (warning) | a slow regression that no fixed threshold would catch                            |
-| **Disk almost full**       | `system.filesystem.utilization`, per host    | a filesystem is more than **90 %** full for 10 minutes (critical)                                     | a full disk stops databases, logs and deploys                                    |
-| **Memory pressure**        | `system.memory.utilization` (used), per host | more than **95 %** used on average for 10 minutes (warning)                                           | the kernel is about to start killing processes                                   |
-| **Host stopped reporting** | host metrics, per host                       | a host that was reporting has sent **nothing** for 10 minutes (critical)                              | the server, or the agent on it, is down                                          |
+| Rule                       | Watches                                      | Fires when                                                                                                                 | Why                                                                              |
+| -------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| **Error spike**            | error and fatal log lines, per service       | more than **3× as many** in 10 minutes as at the worst of a usual day, with at least 20 errors (warning)                   | catches a bad deploy or a failing dependency, whatever your usual error level is |
+| **High error rate**        | server spans, per service                    | more than **5 %** of at least 50 requests in 10 minutes failed, for 5 minutes (critical)                                   | your users are seeing errors                                                     |
+| **Slower than last week**  | p95 duration of server spans, per service    | more than **2× last week's** p95 over 15 minutes and over **500 ms**, with at least 100 requests, for 10 minutes (warning) | a slow regression that no fixed threshold would catch                            |
+| **Disk almost full**       | `system.filesystem.utilization`, per host    | a filesystem is more than **90 %** full for 10 minutes (critical)                                                          | a full disk stops databases, logs and deploys                                    |
+| **Memory pressure**        | `system.memory.utilization` (used), per host | more than **95 %** used on average for 30 minutes (warning); resolves after 2 hours back under it                          | the kernel is about to start killing processes                                   |
+| **Host stopped reporting** | host metrics, per host                       | a host that was reporting has sent **nothing** for 10 minutes (critical)                                                   | the server, or the agent on it, is down                                          |
 
 **Error spike** needs logs, **High error rate** and **Slower than last week**
 need traces, and the last three need host metrics from the
@@ -67,7 +67,7 @@ created.
 
 ### Comparing with last week, and minimum events
 
-Two settings make the defaults work for any amount of traffic, and you can use
+These settings make the defaults work for any amount of traffic, and you can use
 them on your own log and trace rules too:
 
 - **Compare with** the same time yesterday or last week turns the reading into
@@ -77,6 +77,15 @@ them on your own log and trace rules too:
   an error ratio or a percentile there is no sensible "normal" without traffic
   back then, so the series has no data until there is traffic to compare
   with. A log `ratio` and metric rules cannot be compared.
+- **Compare with the peak of a usual day** (log rules) suits errors that come
+  in bursts: Bilis takes the busiest window of each of the last seven days and
+  compares with the median of those. A job that fails every day at no fixed
+  hour is then normal, three times that is not, and one very bad day does not
+  raise the bar for the week after it. A service quiet on most days still
+  counts as one event.
+- **Only above** (compared `p50` / `p95` / `p99` trace rules) never fires for a
+  reading faster than this many milliseconds: 80 ms is twice 40 ms, and still
+  fast.
 - **Minimum events** ignores a series with fewer log lines or spans than that
   in the window — it is treated as no data. It stops "1 error instead of 0"
   from looking like an infinite spike.
@@ -150,7 +159,7 @@ instance resolving. Going pending and dropping back is silent.
 
 - **For** (0 to 60 minutes) — how long the condition must hold before a pending
   instance fires. With `0` it fires on the first evaluation that crosses.
-- **Keep firing for** (0 to 60 minutes) — how long a firing instance stays
+- **Keep firing for** (0 to 6 hours) — how long a firing instance stays
   firing after its condition turns false. Use it to stop a value that hovers
   around the threshold from firing and resolving over and over. If the
   condition comes back true in that time, nothing is sent.
@@ -180,7 +189,7 @@ day and is not firing is forgotten.
 If ClickHouse is overloaded or unreachable, the evaluation changes **no**
 instance — nothing fires or resolves because of an outage. The rule is marked
 as failing with the reason, shown on the Alerts page, and one **rule error**
-notification is sent when a rule starts failing (not on every failed
+notification is sent when it fails twice in a row (not on every failed
 evaluation, and not when it recovers).
 
 ## Evaluation timing
@@ -387,14 +396,15 @@ entirely.
 
 ## Limits
 
-| Limit                       | Value                                         |
-| --------------------------- | --------------------------------------------- |
-| Evaluation interval         | 60 s minimum (1, 5 or 15 minutes)             |
-| Window                      | 60 s to 24 h; **at most 1 h for trace rules** |
-| `for` and `keep firing for` | up to 1 h each                                |
-| Series per rule             | 100 — the most extreme values are kept        |
-| Alert history               | 90 days                                       |
-| Channel test messages       | 10 a minute                                   |
+| Limit                 | Value                                         |
+| --------------------- | --------------------------------------------- |
+| Evaluation interval   | 60 s minimum (1, 5 or 15 minutes)             |
+| Window                | 60 s to 24 h; **at most 1 h for trace rules** |
+| `for`                 | up to 1 h                                     |
+| `keep firing for`     | up to 6 h                                     |
+| Series per rule       | 100 — the most extreme values are kept        |
+| Alert history         | 90 days                                       |
+| Channel test messages | 10 a minute                                   |
 
 On [bilis.app](https://bilis.app) the Free plan counts **10 alert rules per
 team**. Like every Free-plan number it is soft: going over is shown on the plan

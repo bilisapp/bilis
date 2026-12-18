@@ -42,12 +42,23 @@ class LogQuery
     private const COLUMNS = 'ProjectId, Timestamp, TraceId, SpanId, SeverityText, SeverityNumber, ServiceName, Body, ScopeName, ScopeVersion, ResourceAttributes, LogAttributes';
 
     /**
-     * A search term made only of these characters is a single whole token.
+     * How many of the window's newest lines the query bar's suggestions read.
      *
-     * The index is built on lower(Body), so the query expression must be
-     * hasAnyTokens(lower(Body), [lower(...)]) — see SCHEMA.md R5.
+     * A sample rather than the window: a completion list has to answer while
+     * someone is typing, and the newest lines name the keys worth offering.
      */
-    private const TOKEN_PATTERN = '/^[A-Za-z0-9_]{3,}$/';
+    private const int SUGGESTION_SAMPLE = 5000;
+
+    private const int SUGGESTION_KEY_LIMIT = 300;
+
+    private const int SUGGESTION_VALUE_LIMIT = 50;
+
+    /**
+     * Longer values are prose or payloads, which nobody picks from a list.
+     */
+    private const int SUGGESTION_VALUE_LENGTH = 120;
+
+    private const int SUGGESTION_CACHE_SECONDS = 60;
 
     /**
      * How many bars the histogram aims for across the selected window; the
@@ -69,6 +80,13 @@ class LogQuery
      * How much of a body identifies "the same message" in an alert's examples.
      */
     private const int ALERT_EXAMPLE_SIGNATURE = 120;
+
+    /**
+     * What varies between two lines of the same message: hex ids (a UUID's
+     * parts, a hash) and numbers. A word of only a–f letters needs eight of
+     * them to count as an id.
+     */
+    private const string ALERT_EXAMPLE_IDS = '[0-9a-fA-F]{8,}|[0-9]+';
 
     /**
      * How many error rows one verification pass reads for a merged fix.
@@ -312,6 +330,100 @@ class LogQuery
         );
 
         return $services;
+    }
+
+    /**
+     * The attribute keys on the window's newest lines, most common first.
+     *
+     * Like {@see services()}, the reader's filters do not narrow it: the list
+     * is what can be asked, not what the current question already matches.
+     *
+     * @param  list<string>  $projectIds
+     * @return list<string>
+     */
+    public function attributeKeys(array $projectIds, LogFilters $filters): array
+    {
+        return $this->suggestions(
+            $projectIds,
+            $filters,
+            'arrayJoin(arrayDistinct(arrayConcat(mapKeys(LogAttributes), mapKeys(ResourceAttributes))))',
+            'Item NOT IN {hidden:Array(String)}',
+            ['hidden' => ClickHouseParameters::stringArray(self::RICH_ATTRIBUTE_KEYS)],
+            self::SUGGESTION_KEY_LIMIT,
+        );
+    }
+
+    /**
+     * The values one attribute takes on the window's newest lines, most common first.
+     *
+     * @param  list<string>  $projectIds
+     * @return list<string>
+     */
+    public function attributeValues(array $projectIds, LogFilters $filters, string $key): array
+    {
+        return $this->suggestions(
+            $projectIds,
+            $filters,
+            'if(mapContains(LogAttributes, {key:String}), LogAttributes[{key:String}], ResourceAttributes[{key:String}])',
+            "Item != '' AND lengthUTF8(Item) <= {maxLength:UInt32}",
+            ['key' => ClickHouseParameters::string($key), 'maxLength' => self::SUGGESTION_VALUE_LENGTH],
+            self::SUGGESTION_VALUE_LIMIT,
+        );
+    }
+
+    /**
+     * The most common answers to one expression over the suggestion sample.
+     *
+     * An overloaded ClickHouse yields no suggestions and is asked again next
+     * time: completion is a convenience, and the query runs without it.
+     *
+     * @param  list<string>  $projectIds
+     * @param  array<string, scalar>  $itemParams
+     * @return list<string>
+     */
+    private function suggestions(array $projectIds, LogFilters $filters, string $item, string $keep, array $itemParams, int $limit): array
+    {
+        if ($projectIds === []) {
+            return [];
+        }
+
+        [$conditions, $params] = $this->conditions($projectIds, $filters, withUserFilters: false);
+
+        // Snapped to the minute so a sliding window keeps its cache key.
+        $params['from'] = $this->formatTimestamp($filters->from->clone()->startOfMinute());
+        $params['to'] = $this->formatTimestamp($filters->to->clone()->startOfMinute()->addMinute());
+        $params = [...$params, ...$itemParams, 'sample' => self::SUGGESTION_SAMPLE, 'itemLimit' => $limit];
+
+        $sql = sprintf(
+            'SELECT Item, count() AS Total FROM ('
+            .'SELECT %s AS Item FROM (SELECT LogAttributes, ResourceAttributes FROM otel_logs WHERE %s ORDER BY Timestamp DESC LIMIT {sample:UInt32})'
+            .') WHERE %s GROUP BY Item ORDER BY Total DESC, Item ASC LIMIT {itemLimit:UInt32}',
+            $item,
+            implode(' AND ', $conditions),
+            $keep,
+        );
+
+        try {
+            /** @var list<string> $items */
+            $items = $this->cache->remember(
+                'logs.suggestions.'.sha1($sql.'|'.json_encode($params)),
+                self::SUGGESTION_CACHE_SECONDS,
+                fn (): array => array_values(array_map(
+                    fn (array $row): string => (string) ($row['Item'] ?? ''),
+                    $this->client->select($sql, $params),
+                )),
+            );
+
+            return $items;
+        } catch (ClickHouseException $exception) {
+            if (! $exception->isOverload()) {
+                throw $exception;
+            }
+
+            report($exception);
+
+            return [];
+        }
     }
 
     /**
@@ -1040,8 +1152,8 @@ class LogQuery
      *
      * R4's base predicate from `conditions()` with the user filters appended
      * and the closed-open alert window, like `alertValues()`. One aggregate
-     * read; the body prefix groups "the same message with a different id"
-     * into one line, the way the MCP error summary does. The aliases must not
+     * read; the body prefix, with its numbers and hex ids folded to `#`, groups
+     * "the same message with a different id" into one line. The aliases must not
      * reuse a column name (`Body`, `TraceId`): ClickHouse would read the
      * GROUP BY's `Body` as the aggregate and refuse the statement.
      *
@@ -1057,12 +1169,13 @@ class LogQuery
         [$conditions, $params] = $this->conditions($projectIds, $filters, exclusiveTo: true);
 
         $params['signatureLength'] = self::ALERT_EXAMPLE_SIGNATURE;
+        $params['idPattern'] = self::ALERT_EXAMPLE_IDS;
         $params['exampleLimit'] = max(1, min($limit, 50));
 
         $sql = sprintf(
             'SELECT ServiceName AS Service, any(Body) AS Message, count() AS Events, anyIf(TraceId, TraceId != \'\') AS SampleTrace'
             .' FROM otel_logs WHERE %s'
-            .' GROUP BY ServiceName, substringUTF8(Body, 1, {signatureLength:UInt32})'
+            .' GROUP BY ServiceName, replaceRegexpAll(substringUTF8(Body, 1, {signatureLength:UInt32}), {idPattern:String}, \'#\')'
             .' ORDER BY Events DESC LIMIT {exampleLimit:UInt32}',
             implode(' AND ', $conditions),
         );
@@ -1266,32 +1379,12 @@ class LogQuery
         }
 
         if ($filters->search !== null) {
-            if (preg_match(self::TOKEN_PATTERN, $filters->search) === 1) {
-                /*
-                 * The expression has to be character for character the one the
-                 * idx_lower_body index is defined on, or the index is skipped.
-                 * The tokenizer splits but does not fold case, so both sides go
-                 * through lower() — dropping the wrapper here would silently
-                 * stop matching every line whose case differs from the term.
-                 */
-                $conditions[] = 'hasAnyTokens(lower(Body), [lower({search:String})])';
-                $params['search'] = $filters->search;
-            } else {
-                /*
-                 * The "contains" mode for terms that are not a single token: a
-                 * real substring match rather than a token match. It is written
-                 * against lower(Body) rather than as `Body ILIKE` because that
-                 * is the indexed expression — ClickHouse can prune granules for
-                 * a LIKE over a text index, and measurably does here, while the
-                 * ILIKE form reads none of it. lower() + LIKE and ILIKE fold
-                 * case identically (both ASCII only), so results are unchanged.
-                 */
-                $conditions[] = 'lower(Body) LIKE lower({search:String})';
-                $params['search'] = '%'.$this->escapeLike($filters->search).'%';
-            }
+            $conditions[] = LogSearchSql::body('search', $filters->search, wildcard: false, params: $params);
         }
 
-        return [$conditions, $params];
+        [$terms, $termParams] = LogSearchSql::compile($filters->terms);
+
+        return [[...$conditions, ...$terms], [...$params, ...$termParams]];
     }
 
     /**
@@ -1328,14 +1421,6 @@ class LogQuery
     private function formatTimestamp(Carbon $timestamp): string
     {
         return $timestamp->clone()->utc()->format('Y-m-d H:i:s.u');
-    }
-
-    /**
-     * Escape the ILIKE wildcards so a search term is matched literally.
-     */
-    private function escapeLike(string $term): string
-    {
-        return str_replace(['\\', '%', '_'], ['\\\\', '\%', '\_'], $term);
     }
 
     /**

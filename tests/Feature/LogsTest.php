@@ -162,7 +162,9 @@ test('a multi word search falls back to an escaped substring match on the indexe
         $query = clickHouseQuery($request);
 
         return str_contains($request->body(), 'lower(Body) LIKE lower({search:String})')
-            && $query['param_search'] === '%connection refused 100\%%';
+            // ClickHouse decodes backslash escapes in a String parameter, so the
+            // LIKE escape itself is sent escaped.
+            && $query['param_search'] === '%connection refused 100\\\\%%';
     });
 });
 

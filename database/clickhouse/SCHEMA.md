@@ -369,7 +369,8 @@ hasAnyTokens(Body,        ['connect'])  -> 0   -- the stored line says "CONNECT"
 hasAnyTokens(lower(Body), ['connect'])  -> 1
 ```
 
-`splitByNonAlpha` splits on non-alphanumerics; it does not fold case. Dropping the wrapper
+`splitByNonAlpha` splits on non-alphanumerics, the underscore included (`user_id` is two
+tokens, so `['user_id']` matches nothing and has to take the LIKE form); it does not fold case. Dropping the wrapper
 loses case-insensitive search *and* stops using the index, and neither failure announces
 itself. Prove index use rather than assuming it:
 

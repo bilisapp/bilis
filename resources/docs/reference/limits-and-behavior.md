@@ -194,9 +194,15 @@ counts of what was shipped — Bilis does not extrapolate.
 - **Replication is not a backup either.** Back the table up to object storage
   from day one; it is the only thing that protects against a bad `ALTER`.
 - **Full-text search is token-based** over the log body, backed by a text index.
-  It matches whole tokens, case-insensitively. A search term that is not a
-  single token falls back to a slower substring "contains" match, which still
-  reads the index but prunes less.
+  A plain word of three or more ASCII letters and digits matches whole tokens,
+  case-insensitively. Anything else — a quoted phrase, a `*` wildcard, a term
+  with punctuation such as `user_id` — falls back to a slower substring
+  "contains" match, which still reads the index but prunes less. See
+  [Log search](/docs/reference/log-search) for the query language.
+- **Some attribute filters read more than others.** An exact value
+  (`@http.route:/checkout`) can skip most of the data through an index.
+  Comparisons and wildcards check every line in the time window, so narrow the
+  window first on a busy project.
 - **No enforced per-project ingest quota.** The per-key rate limit shapes
   request rate, but nothing caps how much a well-batched project can store — a
   noisy project can still fill the disk. On the hosted service the daily event

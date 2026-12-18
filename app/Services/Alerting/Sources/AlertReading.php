@@ -25,10 +25,14 @@ final readonly class AlertReading
      * `quiet` are the series that had data but fewer events than the rule's
      * `min_events`: they are absent from `series` (no data, by the contract),
      * and listed here only so a resolve can say "fewer than the minimum"
-     * rather than "no data arrived".
+     * rather than "no data arrived". One that carries a `reading` was dropped
+     * for that reading being under the rule's `min_value` instead.
      *
-     * @param  list<array{labels: array<string, string>, value: float, events?: int|null, baseline?: float|null}>  $series
-     * @param  list<array{labels: array<string, string>, events: int}>  $quiet
+     * A compared ratio's or percentile's own value, before it became a
+     * multiple, is its `reading`.
+     *
+     * @param  list<array{labels: array<string, string>, value: float, events?: int|null, baseline?: float|null, reading?: float|null}>  $series
+     * @param  list<array{labels: array<string, string>, events: int, reading?: float}>  $quiet
      */
     public function __construct(
         public array $series,

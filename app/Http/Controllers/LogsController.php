@@ -29,6 +29,7 @@ class LogsController extends Controller
         $filters = LogFilters::fromRequest($request);
         $projects = $this->projects($team);
         $projectIds = $this->projectIds($projects, $filters->project);
+        $searchedIds = $this->searchedIds($projects, $filters);
 
         return Inertia::render('logs/Index', [
             'onboarding' => $onboarding->state($team, $this->projectIds($projects, null)),
@@ -41,9 +42,9 @@ class LogsController extends Controller
             'filters' => $filters->toArray(),
             'severityLevels' => SeverityLevel::values(),
             'services' => Inertia::defer(fn (): array => $logQuery->services($projectIds, $filters)),
-            'logs' => Inertia::defer(fn (): array => $logQuery->search($projectIds, $filters)),
+            'logs' => Inertia::defer(fn (): array => $logQuery->search($searchedIds, $filters)),
             'histogram' => Inertia::defer(
-                fn (): array => $logQuery->histogram($projectIds, $filters),
+                fn (): array => $logQuery->histogram($searchedIds, $filters),
                 'histogram',
             ),
             /*
@@ -70,7 +71,7 @@ class LogsController extends Controller
         $projects = $this->projects($team);
 
         return response()->json(
-            $logQuery->search($this->projectIds($projects, $filters->project), $filters),
+            $logQuery->search($this->searchedIds($projects, $filters), $filters),
         );
     }
 
@@ -82,7 +83,7 @@ class LogsController extends Controller
         $team = $this->team($request);
         $filters = LogFilters::fromRequest($request);
         $projects = $this->projects($team);
-        $projectIds = $this->projectIds($projects, $filters->project);
+        $projectIds = $this->searchedIds($projects, $filters);
 
         $after = $request->validate([
             'after' => ['nullable', 'date'],
@@ -91,6 +92,26 @@ class LogsController extends Controller
         $result = $logQuery->tail($projectIds, $filters, is_string($after) ? $this->tailCursor($after) : null);
 
         return response()->json($result);
+    }
+
+    /**
+     * Return what the query bar can complete: attribute keys, or one key's values.
+     */
+    public function attributes(Request $request, LogQuery $logQuery): JsonResponse
+    {
+        $team = $this->team($request);
+        $filters = LogFilters::fromRequest($request);
+        $projectIds = $this->projectIds($this->projects($team), $filters->project);
+
+        $key = $request->validate([
+            'key' => ['nullable', 'string', 'max:255'],
+        ])['key'] ?? null;
+
+        return response()->json([
+            'items' => is_string($key)
+                ? $logQuery->attributeValues($projectIds, $filters, $key)
+                : $logQuery->attributeKeys($projectIds, $filters),
+        ]);
     }
 
     /**
@@ -137,6 +158,20 @@ class LogsController extends Controller
         }
 
         return array_values($projects->map(fn (Project $project): string => (string) $project->id)->all());
+    }
+
+    /**
+     * The project ids a search may read: none when its query cannot be read.
+     *
+     * Dropping the part that did not parse would show lines the reader asked
+     * not to see; an unreadable question is answered with its error instead.
+     *
+     * @param  Collection<int, Project>  $projects
+     * @return list<string>
+     */
+    private function searchedIds(Collection $projects, LogFilters $filters): array
+    {
+        return $filters->queryError === null ? $this->projectIds($projects, $filters->project) : [];
     }
 
     /**

@@ -18,6 +18,8 @@ use App\Http\Controllers\FeaturesController;
 use App\Http\Controllers\InstallScriptController;
 use App\Http\Controllers\IssuesController;
 use App\Http\Controllers\LogsController;
+use App\Http\Controllers\MetricCardsController;
+use App\Http\Controllers\MetricDashboardsController;
 use App\Http\Controllers\MetricsController;
 use App\Http\Controllers\PricingController;
 use App\Http\Controllers\ProjectApiKeyController;
@@ -165,6 +167,7 @@ Route::prefix('{current_team}')
         Route::get('logs', [LogsController::class, 'index'])->name('logs.index');
         Route::get('logs/tail', [LogsController::class, 'tail'])->name('logs.tail');
         Route::get('logs/older', [LogsController::class, 'older'])->name('logs.older');
+        Route::get('logs/attributes', [LogsController::class, 'attributes'])->name('logs.attributes');
 
         /*
          * Traces. The `{trace}` segment is a 32-character hex id, pinned so the
@@ -234,6 +237,24 @@ Route::prefix('{current_team}')
 
         Route::get('metrics', [MetricsController::class, 'index'])->name('metrics.index');
         Route::get('metrics/hosts', [MetricsController::class, 'hosts'])->name('metrics.hosts');
+
+        /*
+         * Metric dashboards. `{dashboard}` and `{metricCard}` are ids bound
+         * through the team in `AppServiceProvider`. The pair route is the
+         * mapping itself: PUT puts a card on a dashboard, DELETE takes it off,
+         * and repeating either changes nothing.
+         */
+        Route::get('metrics/dashboards', [MetricDashboardsController::class, 'index'])->name('metrics.dashboards.index');
+        Route::post('metrics/dashboards', [MetricDashboardsController::class, 'store'])->name('metrics.dashboards.store');
+        Route::get('metrics/dashboards/{dashboard}', [MetricDashboardsController::class, 'show'])->name('metrics.dashboards.show');
+        Route::patch('metrics/dashboards/{dashboard}', [MetricDashboardsController::class, 'update'])->name('metrics.dashboards.update');
+        Route::delete('metrics/dashboards/{dashboard}', [MetricDashboardsController::class, 'destroy'])->name('metrics.dashboards.destroy');
+        Route::put('metrics/dashboards/{dashboard}/cards', [MetricDashboardsController::class, 'reorderCards'])->name('metrics.dashboards.cards.reorder');
+        Route::put('metrics/dashboards/{dashboard}/cards/{metricCard}', [MetricDashboardsController::class, 'putCard'])->name('metrics.dashboards.cards.put');
+        Route::delete('metrics/dashboards/{dashboard}/cards/{metricCard}', [MetricDashboardsController::class, 'removeCard'])->name('metrics.dashboards.cards.remove');
+        Route::post('metrics/cards', [MetricCardsController::class, 'store'])->name('metrics.cards.store');
+        Route::put('metrics/cards/{metricCard}', [MetricCardsController::class, 'update'])->name('metrics.cards.update');
+        Route::delete('metrics/cards/{metricCard}', [MetricCardsController::class, 'destroy'])->name('metrics.cards.destroy');
 
         Route::get('projects', [ProjectController::class, 'index'])->name('projects.index');
         Route::post('projects', [ProjectController::class, 'store'])->name('projects.store');

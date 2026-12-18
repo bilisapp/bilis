@@ -3,12 +3,13 @@ import { Head, Link, router } from '@inertiajs/vue3';
 import { ExternalLink, GitPullRequest, Plus, RotateCcw } from '@lucide/vue';
 import { computed } from 'vue';
 import CreateFixJobModal from '@/components/CreateFixJobModal.vue';
+import CreateProjectModal from '@/components/CreateProjectModal.vue';
 import FilterSelect from '@/components/FilterSelect.vue';
 import FixJobStatusBadge from '@/components/FixJobStatusBadge.vue';
 import PageHeader from '@/components/PageHeader.vue';
 import { Button } from '@/components/ui/button';
 import { index as autofixIndex, show as autofixShow } from '@/routes/autofix';
-import { index as projectsIndex } from '@/routes/projects';
+import { index as projectsIndex, show as projectShow } from '@/routes/projects';
 import type {
     AutofixRepositoryOption,
     FixJobFilters,
@@ -189,10 +190,33 @@ function goToPage(page: number) {
                 </p>
             </div>
 
-            <Button as-child data-test="autofix-connect-cta">
-                <Link :href="projectsIndex(teamSlug)"
-                    >Open project settings</Link
+            <!--
+              The repository is connected on a project's page, so go straight
+              to it when there is only one — and make one when there is none.
+            -->
+            <CreateProjectModal
+                v-if="projects.length === 0"
+                :team-slug="teamSlug"
+            >
+                <Button data-test="autofix-connect-cta">
+                    <Plus /> Create your first project
+                </Button>
+            </CreateProjectModal>
+            <Button v-else as-child data-test="autofix-connect-cta">
+                <Link
+                    :href="
+                        projects.length === 1
+                            ? projectShow([teamSlug, projects[0].slug])
+                            : projectsIndex(teamSlug)
+                    "
                 >
+                    <GitPullRequest />
+                    {{
+                        projects.length === 1
+                            ? `Connect a repository to ${projects[0].name}`
+                            : 'Choose a project to connect'
+                    }}
+                </Link>
             </Button>
         </div>
 

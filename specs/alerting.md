@@ -194,7 +194,8 @@ Prometheus semantics, checked against Prometheus' `rules/alerting.go`:
 - **No data** for a known instance: `no_data_state` decides whether it is treated as true
   (`firing`), false (`inactive`) or skipped (`keep_last`).
 - **Query error:** no instance changes. The rule gets `health = err` and `last_error`. On the
-  transition `ok → err` one `rule_error` event is notified, and `err → ok` notifies nothing.
+  second failed evaluation in a row (`consecutive_errors`; until 2026-12-10, on the first) one
+  `rule_error` event is notified, and `err → ok` notifies nothing.
 
 ## Issue events
 

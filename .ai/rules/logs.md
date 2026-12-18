@@ -13,7 +13,8 @@ LogQuery never accepts a project slug. The controller resolves the current team'
 
 **R4 — sort key `(ProjectId, Timestamp, ServiceName)`.** Range queries are a plain `ProjectId IN … AND Timestamp >= {from} AND Timestamp <= {to}` with `ORDER BY Timestamp DESC`. There is no bucket expression anywhere — do not add `toStartOfFiveMinutes` bounds. Live tail and "latest N" drop the range and read in order. Cursor pagination is a plain `Timestamp < {cursor}`, correct because Timestamp sits directly behind ProjectId in the key. The base predicate is built in exactly one method, `LogQuery::conditions()`; every other clause appends to what it returns and nothing may replace the ProjectId predicate. If the bucket is ever reintroduced, R4 requires constraining both the bucket expression and raw Timestamp, with the bound itself truncated.
 
-**R5 — search, ClickHouse >= 26.2 branch.** A single `[A-Za-z0-9_]{3,}` token queries
+**R5 — search, ClickHouse >= 26.2 branch** (written once, in `LogSearchSql::body()`). A single
+`[A-Za-z0-9]{3,}` token — no underscore: the tokenizer splits on it, so `user_id` looked up as one token matches nothing — queries
 `hasAnyTokens(lower(Body), [lower({search:String})])`, character for character the
 expression `idx_lower_body` is defined on — a mismatch silently skips the index. Anything
 else falls back to `lower(Body) LIKE lower({search:String})` with the wildcards escaped:
@@ -47,3 +48,6 @@ The onboarding prop is eager, not deferred — pass it the team's *whole* projec
 
 ## Never alias an aggregate with a column name used in GROUP BY
 ClickHouse resolves aliases before columns: `any(Body) AS Body … GROUP BY substringUTF8(Body, …)` fails with ILLEGAL_AGGREGATION (code 184) because GROUP BY sees the aggregate. A faked HTTP test accepts it; only the live test catches it. Use distinct aliases (`Message`, `SampleTrace`), as `LogQuery::alertExamples()` / `TraceQuery::alertExamples()` do.
+
+## The log query language has two parsers and one set of cases
+`LogSearchParser` (server, the authority) and `resources/js/lib/logQuery.ts` (browser) are the same grammar. Change both, and add the case to `tests/Fixtures/log-search/cases.json`, which both test suites run. Terms only narrow: `LogSearchSql` output is appended in `LogQuery::conditions()`, and project is never a query field. A query that does not parse searches nothing and returns its error; never drop the bad term and search the rest. Run `LogSearchLiveTest` against a real server when touching the SQL.

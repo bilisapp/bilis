@@ -36,7 +36,9 @@ use Throwable;
  * {@see AlertStateMachine} for every series that had data and every known
  * series that did not (the no-data case), and writes instances and events in
  * one transaction. A source failure changes no instance: the rule's health
- * goes `err`, and the ok → err edge records one `rule_error` event.
+ * goes `err` at once, and the {@see ERRORS_BEFORE_EVENT}th failure in a row
+ * records one `rule_error` event — a single overloaded read is retried by the
+ * next tick, not mailed.
  *
  * Events are keyed by `dedupe_key` and inserted or ignored, so running the
  * same evaluation twice records — and notifies — nothing twice. Only newly
@@ -77,6 +79,11 @@ class EvaluateAlertRule implements ShouldBeUnique, ShouldQueue
      * Examples kept on one event.
      */
     private const int EXAMPLES_PER_EVENT = 5;
+
+    /**
+     * Failed evaluations in a row before the rule says so in an event.
+     */
+    private const int ERRORS_BEFORE_EVENT = 2;
 
     /**
      * @param  int  $evaluatedAt  unix seconds, aligned to the rule's interval
@@ -130,7 +137,13 @@ class EvaluateAlertRule implements ShouldBeUnique, ShouldQueue
                 $evaluatedAt,
             );
         } catch (Throwable $exception) {
-            report($exception);
+            // An unavailable store was reported where it failed, or is this
+            // exception's cause; the wrapper would be a second issue for it.
+            $cause = $exception instanceof AlertSourceUnavailable ? $exception->getPrevious() : $exception;
+
+            if ($cause !== null) {
+                report($cause);
+            }
 
             $this->recordError(
                 $rule,
@@ -287,7 +300,7 @@ class EvaluateAlertRule implements ShouldBeUnique, ShouldQueue
 
         $quiet = [];
         foreach ($reading->quiet as $entry) {
-            $quiet[Labels::hash($entry['labels'])] = $entry['events'];
+            $quiet[Labels::hash($entry['labels'])] = $entry;
         }
 
         $caught = $examples === null ? [] : $this->examplesForNewlyFiring($rule, $seen, $evaluatedAt, $examples);
@@ -305,6 +318,7 @@ class EvaluateAlertRule implements ShouldBeUnique, ShouldQueue
             $rule->forceFill([
                 'health' => AlertRuleHealth::Ok,
                 'last_error' => null,
+                'consecutive_errors' => 0,
                 'last_evaluated_at' => $evaluatedAt,
             ])->save();
 
@@ -350,12 +364,9 @@ class EvaluateAlertRule implements ShouldBeUnique, ShouldQueue
                 if ($result->transition !== null) {
                     $eventIds[] = $this->recordEvent($rule, $instance, $result->transition, null, $evaluatedAt, [
                         'no_data' => true,
-                        // Rows arrived, just fewer than the rule judges on.
-                        ...(isset($quiet[$instance->labels_hash]) ? [
-                            'below_minimum' => true,
-                            'events' => $quiet[$instance->labels_hash],
-                            'min_events' => $this->minEvents($rule),
-                        ] : []),
+                        ...$this->comparisonContext($rule),
+                        // Rows arrived, just too few — or too fast — to judge.
+                        ...(isset($quiet[$instance->labels_hash]) ? $this->quietContext($rule, $quiet[$instance->labels_hash]) : []),
                     ]);
                 }
             }
@@ -408,19 +419,65 @@ class EvaluateAlertRule implements ShouldBeUnique, ShouldQueue
      * it counted, and for a compared rule what the baseline was and how far
      * back — so "21" can be said as "21 errors, against none last week".
      *
-     * @param  array{labels: array<string, string>, value: float, events?: int|null, baseline?: float|null}  $entry
-     * @return array<string, int|float>
+     * @param  array{labels: array<string, string>, value: float, events?: int|null, baseline?: float|null, reading?: float|null}  $entry
+     * @return array<string, int|float|string>
      */
     private function readingContext(AlertRule $rule, array $entry): array
     {
-        $offset = $rule->query['compare']['offset_seconds'] ?? null;
+        $comparison = $this->comparisonContext($rule);
 
         return array_filter([
             'events' => $entry['events'] ?? null,
-            'baseline' => is_numeric($offset) ? ($entry['baseline'] ?? null) : null,
-            'compare_offset_seconds' => is_numeric($offset) ? (int) $offset : null,
+            'baseline' => $comparison !== [] ? ($entry['baseline'] ?? null) : null,
+            'reading' => $comparison !== [] ? ($entry['reading'] ?? null) : null,
+            ...$comparison,
             'min_events' => $this->minEvents($rule),
         ], fn (mixed $value): bool => $value !== null);
+    }
+
+    /**
+     * What a compared rule's threshold is a multiple of; nothing for a rule
+     * that does not compare.
+     *
+     * @return array<string, int|string>
+     */
+    private function comparisonContext(AlertRule $rule): array
+    {
+        $compare = $rule->query['compare'] ?? null;
+
+        if (! is_array($compare) || ! is_numeric($compare['offset_seconds'] ?? null)) {
+            return [];
+        }
+
+        return [
+            'compare_offset_seconds' => (int) $compare['offset_seconds'],
+            ...(is_string($compare['baseline'] ?? null) ? ['compare_baseline' => $compare['baseline']] : []),
+        ];
+    }
+
+    /**
+     * Why a series that had rows was not judged: fewer than `min_events`, or
+     * a reading under `min_value`.
+     *
+     * @param  array{labels: array<string, string>, events: int, reading?: float}  $entry
+     * @return array<string, mixed>
+     */
+    private function quietContext(AlertRule $rule, array $entry): array
+    {
+        if (isset($entry['reading'])) {
+            return [
+                'below_floor' => true,
+                'events' => $entry['events'],
+                'reading' => $entry['reading'],
+                'min_value' => (float) ($rule->query['min_value'] ?? 0),
+            ];
+        }
+
+        return [
+            'below_minimum' => true,
+            'events' => $entry['events'],
+            'min_events' => $this->minEvents($rule),
+        ];
     }
 
     private function minEvents(AlertRule $rule): ?int
@@ -455,8 +512,9 @@ class EvaluateAlertRule implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * Mark the rule's health `err`, change no instance, and on the edge into
-     * `err` record (and notify) one `rule_error` event.
+     * Mark the rule's health `err`, change no instance, and once it has failed
+     * {@see ERRORS_BEFORE_EVENT} times in a row record (and notify) one
+     * `rule_error` event.
      */
     private function recordError(AlertRule $rule, string $message, AlertNotifier $notifier, bool $includingThisTick = false): void
     {
@@ -469,15 +527,16 @@ class EvaluateAlertRule implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
-            $wasFailing = $rule->health === AlertRuleHealth::Err;
+            $errors = $rule->consecutive_errors + 1;
 
             $rule->forceFill([
                 'health' => AlertRuleHealth::Err,
                 'last_error' => Str::limit($message, 1000),
+                'consecutive_errors' => $errors,
                 'last_evaluated_at' => $evaluatedAt,
             ])->save();
 
-            if ($wasFailing) {
+            if ($errors !== self::ERRORS_BEFORE_EVENT) {
                 return;
             }
 

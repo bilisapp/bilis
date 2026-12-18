@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { Head, router, useHttp, usePage } from '@inertiajs/vue3';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import CopyableSnippet from '@/components/CopyableSnippet.vue';
 import KeyHint from '@/components/KeyHint.vue';
 import PageHeader from '@/components/PageHeader.vue';
+import SetupPanel from '@/components/SetupPanel.vue';
 import StorageBusy from '@/components/StorageBusy.vue';
 import TraceHistogram from '@/components/TraceHistogram.vue';
 import TraceListRow from '@/components/TraceListRow.vue';
@@ -17,7 +19,9 @@ import {
     RANGE_PRESETS,
     timeZoneNotice,
 } from '@/lib/logs';
+import { tracesExporterSnippet } from '@/lib/setup';
 import { traceFilterQuery, traceHref } from '@/lib/traces';
+import { show as docsShow } from '@/routes/docs';
 import { index as tracesIndex, tail as tracesTail } from '@/routes/traces';
 import type {
     LogProject,
@@ -57,6 +61,15 @@ defineOptions({
 const page = usePage();
 
 const teamSlug = computed(() => page.props.currentTeam?.slug ?? '');
+
+/** The never-sent-a-span panel's exporter settings, pointed at this install. */
+const tracesSnippet = computed(() =>
+    tracesExporterSnippet(
+        typeof window === 'undefined' ? '' : window.location.origin,
+    ),
+);
+
+const tracesDocsHref = docsShow({ section: 'ingestion', page: 'traces' }).url;
 
 const timeZone = timeZoneNotice();
 
@@ -495,19 +508,28 @@ watch(cursor, (index) => {
               is only shown while it is still true: a team whose first trace
               arrives through the poll gets the list, not the setup text.
             -->
-            <div
+            <SetupPanel
                 v-else-if="!hasTraces && rows.length === 0"
-                class="flex flex-col gap-2 px-4 py-8 md:px-10"
+                title="Send your first trace"
+                signal="traces"
+                :team-slug="teamSlug"
+                :projects="projects"
+                :docs-href="tracesDocsHref"
+                docs-label="Sending traces"
+                waiting="Waiting for your first span — this list fills in the moment one arrives."
                 data-test="traces-empty-never"
             >
-                <p class="text-sm font-medium text-foreground">No traces yet</p>
-                <p class="max-w-prose text-sm text-muted-foreground">
-                    Point an OpenTelemetry exporter at
-                    <code class="font-mono">/api/v1/traces</code> over OTLP/HTTP
-                    with a project API key. Note that gRPC on port 4317 is not
-                    supported — collectors default to it.
-                </p>
-            </div>
+                <template #description>
+                    Point any OpenTelemetry SDK or Collector at
+                    <code class="font-mono">/api/v1/traces</code> over
+                    OTLP/HTTP. gRPC on port 4317 is not supported — SDKs default
+                    to it, so set the protocol explicitly.
+                </template>
+                <CopyableSnippet
+                    :value="tracesSnippet"
+                    label="Copy exporter settings"
+                />
+            </SetupPanel>
 
             <p
                 v-else-if="rows.length === 0"

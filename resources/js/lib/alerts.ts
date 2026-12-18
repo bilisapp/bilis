@@ -80,6 +80,9 @@ export const WINDOW_PRESETS = [60, 300, 600, 900, 1800, 3600, 21600, 86400];
 
 export const HOLD_PRESETS = [0, 60, 120, 300, 600, 900, 1800, 3600];
 
+/** `keep_firing_for` may be longer than `for` (`SaveAlertRuleRequest`). */
+export const KEEP_FIRING_PRESETS = [...HOLD_PRESETS, 7200, 21600];
+
 export const MUTE_OPTIONS: { value: '1h' | '1d' | '1w'; label: string }[] = [
     { value: '1h', label: 'For 1 hour' },
     { value: '1d', label: 'For 1 day' },
@@ -126,6 +129,45 @@ export const COMPARE_OFFSETS: {
     { value: 604800, label: 'vs. same time last week', short: 'last week' },
 ];
 
+/** The editor's value for "the busiest window of a usual day", beside the offsets. */
+export const DAILY_PEAK = 'daily_peak';
+
+/** The comparisons the editor offers for a source: a usual day's peak is logs only. */
+export function compareOptions(
+    source: string,
+): { value: string; label: string }[] {
+    return [
+        ...COMPARE_OFFSETS.map((option) => ({
+            value: String(option.value),
+            label: option.label,
+        })),
+        ...(source === 'logs'
+            ? [{ value: DAILY_PEAK, label: 'vs. the peak of a usual day' }]
+            : []),
+    ];
+}
+
+/** A stored comparison as the editor's option value, and back. */
+export function compareValue(
+    compare: AlertCompare | null | undefined,
+): string | null {
+    if (!compare) {
+        return null;
+    }
+
+    return compare.baseline ?? String(compare.offset_seconds);
+}
+
+export function compareFromValue(value: string | null): AlertCompare | null {
+    if (!value) {
+        return null;
+    }
+
+    return value === DAILY_PEAK
+        ? { offset_seconds: 604800, baseline: DAILY_PEAK }
+        : { offset_seconds: Number(value) };
+}
+
 /** Which aggregations a baseline comparison applies to (`LogAlertSource`, `TraceAlertSource`). */
 export function canCompare(source: string, aggregation: string): boolean {
     return (
@@ -134,8 +176,12 @@ export function canCompare(source: string, aggregation: string): boolean {
     );
 }
 
-/** `last week`, `yesterday`, or the offset itself for anything else. */
+/** `last week`, `yesterday`, `a usual day’s peak`, or the offset itself for anything else. */
 export function compareLabel(compare: AlertCompare): string {
+    if (compare.baseline === DAILY_PEAK) {
+        return 'a usual day’s peak';
+    }
+
     return (
         COMPARE_OFFSETS.find(
             (option) => option.value === compare.offset_seconds,
@@ -301,8 +347,12 @@ export function formatCondition(rule: AlertRuleShape): string {
         rule.query.min_events && rule.query.min_events > 0
             ? ` (min ${formatNumber(rule.query.min_events)})`
             : '';
+    const floor =
+        compare && rule.query.min_value && rule.query.min_value > 0
+            ? `, over ${formatAlertValue(rule.query.min_value, rule.source, rule.query.aggregation)}`
+            : '';
 
-    return `${aggregation} ${rule.condition} ${threshold}${hold}${minimum}`;
+    return `${aggregation} ${rule.condition} ${threshold}${floor}${hold}${minimum}`;
 }
 
 /** Whether a value crosses the threshold the way the rule's condition says. */
@@ -437,6 +487,10 @@ export function thresholdHint(
     compare?: AlertCompare | null,
     metric?: string | null,
 ): string {
+    if (compare?.baseline === DAILY_PEAK) {
+        return 'A multiple of the busiest window of a usual day — 3 is 3× that.';
+    }
+
     if (compare) {
         return `A multiple of the same window ${compareLabel(compare)} — 3 is 3× normal.`;
     }

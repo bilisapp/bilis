@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Http\Middleware\AuthenticateProjectApiKey;
 use App\Http\Middleware\AuthenticatePublicKey;
 use App\Models\AlertRule;
+use App\Models\Dashboard;
 use App\Models\FixJob;
+use App\Models\MetricCard;
 use App\Models\NotificationChannel;
 use App\Models\Passport\Client;
 use App\Models\Project;
@@ -108,8 +110,8 @@ class AppServiceProvider extends ServiceProvider
         });
 
         /*
-         * Alert rules and notification channels are ids, resolved through the
-         * team in the route — `{current_team}` for the Alerts pages, `{team}`
+         * Alert rules, dashboards, metric cards and notification channels are ids, resolved through the
+         * team in the route — `{current_team}` for the in-app pages, `{team}`
          * on team settings — so another team's id is a 404, never its rule.
          */
         Route::bind('alertRule', function (string $id, RouteElement $route): AlertRule {
@@ -118,6 +120,28 @@ class AppServiceProvider extends ServiceProvider
             abort_unless(ctype_digit($id), 404);
 
             return AlertRule::query()
+                ->whereKey((int) $id)
+                ->whereHas('team', fn ($query) => $query->where('slug', is_string($teamSlug) ? $teamSlug : null))
+                ->firstOrFail();
+        });
+
+        Route::bind('dashboard', function (string $id, RouteElement $route): Dashboard {
+            $teamSlug = $route->parameter('current_team');
+
+            abort_unless(ctype_digit($id), 404);
+
+            return Dashboard::query()
+                ->whereKey((int) $id)
+                ->whereHas('team', fn ($query) => $query->where('slug', is_string($teamSlug) ? $teamSlug : null))
+                ->firstOrFail();
+        });
+
+        Route::bind('metricCard', function (string $id, RouteElement $route): MetricCard {
+            $teamSlug = $route->parameter('current_team');
+
+            abort_unless(ctype_digit($id), 404);
+
+            return MetricCard::query()
                 ->whereKey((int) $id)
                 ->whereHas('team', fn ($query) => $query->where('slug', is_string($teamSlug) ? $teamSlug : null))
                 ->firstOrFail();

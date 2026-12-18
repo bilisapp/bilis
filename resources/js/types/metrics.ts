@@ -153,3 +153,25 @@ export type HostCharts = {
 export type HostFilters = MetricFilters & {
     host: string | null;
 };
+
+/** A saved chart: the explorer's query under a name, without its window. */
+export type MetricCard = Omit<MetricFilters, 'from' | 'to' | 'metric'> & {
+    id: number;
+    name: string;
+    metric: string;
+};
+
+/** A card in the team's library, with the dashboards it is mapped to. */
+export type MetricLibraryCard = MetricCard & { dashboardIds: number[] };
+
+export type DashboardCardWidth = 'half' | 'full';
+
+/** A card as one dashboard shows it: its width belongs to the pair. */
+export type DashboardCard = MetricCard & { width: DashboardCardWidth };
+
+/** A dashboard in a list or a picker; `cards` is how many are on it. */
+export type DashboardOption = {
+    id: number;
+    name: string;
+    cards: number;
+};

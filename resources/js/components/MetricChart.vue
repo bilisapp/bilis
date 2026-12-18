@@ -270,11 +270,12 @@ const intervalLabel = computed(() => {
             <component
                 :is="headingTag"
                 v-if="title"
-                class="flex min-w-0 items-baseline gap-2 text-sm font-medium text-foreground"
+                class="flex min-w-0 flex-1 basis-40 items-baseline gap-2 text-sm font-medium text-foreground"
             >
-                {{ title }}
+                <span class="truncate" :title="title">{{ title }}</span>
                 <span
-                    class="truncate font-mono text-xs font-normal text-muted-foreground"
+                    v-if="!metric || !title.includes(metric)"
+                    class="min-w-0 shrink-[4] truncate font-mono text-xs font-normal text-muted-foreground"
                 >
                     {{ metric }}
                 </span>
@@ -335,6 +336,9 @@ const intervalLabel = computed(() => {
                         {{ option }}
                     </button>
                 </div>
+
+                <!-- What the page offers for this chart: save it, or a menu. -->
+                <slot name="actions" />
             </div>
         </header>
 

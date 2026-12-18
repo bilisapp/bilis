@@ -27,6 +27,12 @@ trait ReadsAlertValues
     public const array COMPARE_OFFSETS = [86_400, 604_800];
 
     /**
+     * `compare.baseline`: instead of the one window an offset back, the
+     * busiest window of a usual day ({@see comparedWithDailyPeak()}).
+     */
+    public const string DAILY_PEAK = 'daily_peak';
+
+    /**
      * The rule's `query`, validated against the source's own rules.
      *
      * A rule is validated when it is saved; this guards against one edited
@@ -169,6 +175,78 @@ trait ReadsAlertValues
     }
 
     /**
+     * The smallest reading, in the aggregation's own unit, a compared series
+     * needs to be judged on its multiple; null when the rule does not compare.
+     *
+     * @param  array<string, mixed>  $query
+     */
+    protected function minValue(array $query): ?float
+    {
+        return $this->compareOffset($query) !== null && is_numeric($query['min_value'] ?? null) ? (float) $query['min_value'] : null;
+    }
+
+    /**
+     * Whether the rule compares with the usual daily peak rather than with
+     * the one window an offset back.
+     *
+     * @param  array<string, mixed>  $query
+     */
+    protected function comparesWithDailyPeak(array $query): bool
+    {
+        return $this->compareOffset($query) !== null && ($query['compare']['baseline'] ?? null) === self::DAILY_PEAK;
+    }
+
+    /**
+     * Event counts divided by a usual day's busiest window: for each group,
+     * the busiest `$seconds`-wide bucket of each of the days before `$from`,
+     * and the median of those daily peaks, floored at 1.
+     *
+     * A job that fails every day, at no fixed hour, is never in "the same ten
+     * minutes last week", so that baseline reads 0 and the burst pages daily.
+     * Its daily peak says what it usually does. The median, not the maximum,
+     * so one bad day does not raise the bar for the week after it, and so a
+     * group quiet on most days still has a baseline of 0.
+     *
+     * Every bucket of a preview shares the one baseline before its `$from`.
+     * A group with fewer than `$minEvents` is never judged, so its history is
+     * not read — on most evaluations nothing is.
+     *
+     * @param  array<string, mixed>  $query
+     * @param  list<array{group: string, bucket: int|null, value: float|null, events: int}>  $current
+     * @param  Closure(CarbonImmutable, list<string>|null): list<array{group: string, bucket: int|null, value: float|null, events: int}>  $readHistory  given the history's start and the groups to read (null: ungrouped), bucketed by the reading's own width
+     * @return list<array{group: string, bucket: int|null, value: float|null, events: int, baseline?: float|null}>
+     *
+     * @throws AlertSourceUnavailable
+     */
+    protected function comparedWithDailyPeak(array $query, array $current, ?string $labelKey, CarbonImmutable $from, ?int $minEvents, Closure $readHistory): array
+    {
+        $judged = array_filter($current, fn (array $row): bool => $row['events'] >= max($minEvents ?? 1, 1));
+
+        if ($judged === []) {
+            return $current;
+        }
+
+        $days = max(1, intdiv((int) $this->compareOffset($query), 86_400));
+        $end = $from->getTimestamp();
+        $groups = $labelKey === null ? null : array_values(array_unique(array_column($judged, 'group')));
+        $peaks = [];
+
+        foreach ($readHistory($from->subDays($days), $groups) as $row) {
+            // Buckets align to the clock, so the first may start before the history does.
+            $day = min($days - 1, max(0, intdiv($end - 1 - (int) $row['bucket'], 86_400)));
+            $peaks[$row['group']][$day] = max($peaks[$row['group']][$day] ?? 0, $row['events']);
+        }
+
+        return array_map(function (array $row) use ($peaks, $days): array {
+            $daily = array_pad(array_values($peaks[$row['group']] ?? []), $days, 0);
+            sort($daily);
+            $usual = $daily[intdiv($days - 1, 2)];
+
+            return [...$row, 'value' => (float) $row['events'] / max($usual, 1), 'baseline' => (float) $usual];
+        }, $current);
+    }
+
+    /**
      * The reading divided by the same reading `compare.offset_seconds`
      * earlier, per group and (for the preview) per bucket against the bucket
      * one offset back:
@@ -193,7 +271,7 @@ trait ReadsAlertValues
      *                                       notification prints beside the multiple.
      * @param  list<array{group: string, bucket: int|null, value: float|null, events: int}>  $current
      * @param  Closure(int, list<string>|null): list<array{group: string, bucket: int|null, value: float|null, events: int}>  $readBaseline  given the offset and the groups to read (null: ungrouped)
-     * @return list<array{group: string, bucket: int|null, value: float|null, events: int, baseline?: float|null}>
+     * @return list<array{group: string, bucket: int|null, value: float|null, events: int, baseline?: float|null, reading?: float|null}>
      *
      * @throws AlertSourceUnavailable
      */
@@ -233,7 +311,7 @@ trait ReadsAlertValues
 
             $normal = $baseline['value'] ?? null;
 
-            return [...$row, 'baseline' => $normal === null || is_nan($normal) ? null : $normal, 'value' => $row['value'] === null || $normal === null || is_nan($normal) || $normal <= 0.0
+            return [...$row, 'reading' => $row['value'], 'baseline' => $normal === null || is_nan($normal) ? null : $normal, 'value' => $row['value'] === null || $normal === null || is_nan($normal) || $normal <= 0.0
                 ? null
                 : $row['value'] / $normal];
         }, $current);
@@ -244,10 +322,13 @@ trait ReadsAlertValues
      * `min_events`, at least that many events in the window — a quieter
      * series counts as no data.
      *
-     * @param  list<array{group: string, bucket: int|null, value: float|null, events: int, baseline?: float|null}>  $rows
-     * @return list<array{labels: array<string, string>, value: float, events: int, baseline: float|null}>
+     * A compared reading under `$minValue` is left out the same way: twice
+     * last week's 40 ms is a multiple worth nobody's attention.
+     *
+     * @param  list<array{group: string, bucket: int|null, value: float|null, events: int, baseline?: float|null, reading?: float|null}>  $rows
+     * @return list<array{labels: array<string, string>, value: float, events: int, baseline: float|null, reading?: float}>
      */
-    protected function instances(array $rows, ?string $labelKey, ?int $minEvents = null): array
+    protected function instances(array $rows, ?string $labelKey, ?int $minEvents = null, ?float $minValue = null): array
     {
         $instances = [];
 
@@ -260,12 +341,22 @@ trait ReadsAlertValues
                 continue;
             }
 
-            $instances[] = [
+            if ($this->readingUnderFloor($row, $minValue) !== null) {
+                continue;
+            }
+
+            $instance = [
                 'labels' => $this->labels($row['group'], $labelKey),
                 'value' => $row['value'],
                 'events' => $row['events'],
                 'baseline' => $row['baseline'] ?? null,
             ];
+
+            if (isset($row['reading'])) {
+                $instance['reading'] = $row['reading'];
+            }
+
+            $instances[] = $instance;
         }
 
         return $instances;
@@ -273,26 +364,44 @@ trait ReadsAlertValues
 
     /**
      * The series {@see instances()} dropped for having fewer events than
-     * `min_events` — not no data, just too little of it to judge.
+     * `min_events` — not no data, just too little of it to judge — or for a
+     * compared reading under `min_value`, which then carries that reading.
      *
-     * @param  list<array{group: string, bucket: int|null, value: float|null, events: int, baseline?: float|null}>  $rows
-     * @return list<array{labels: array<string, string>, events: int}>
+     * @param  list<array{group: string, bucket: int|null, value: float|null, events: int, baseline?: float|null, reading?: float|null}>  $rows
+     * @return list<array{labels: array<string, string>, events: int, reading?: float}>
      */
-    protected function quiet(array $rows, ?string $labelKey, ?int $minEvents): array
+    protected function quiet(array $rows, ?string $labelKey, ?int $minEvents, ?float $minValue = null): array
     {
-        if ($minEvents === null) {
-            return [];
-        }
-
         $quiet = [];
 
         foreach ($rows as $row) {
-            if ($row['events'] > 0 && $row['events'] < $minEvents) {
+            if ($row['events'] <= 0) {
+                continue;
+            }
+
+            $underFloor = $this->readingUnderFloor($row, $minValue);
+
+            if ($minEvents !== null && $row['events'] < $minEvents) {
                 $quiet[] = ['labels' => $this->labels($row['group'], $labelKey), 'events' => $row['events']];
+            } elseif ($underFloor !== null) {
+                $quiet[] = ['labels' => $this->labels($row['group'], $labelKey), 'events' => $row['events'], 'reading' => $underFloor];
             }
         }
 
         return $quiet;
+    }
+
+    /**
+     * A compared row's own reading when it is under the rule's `min_value`,
+     * else null.
+     *
+     * @param  array{group: string, bucket: int|null, value: float|null, events: int, baseline?: float|null, reading?: float|null}  $row
+     */
+    private function readingUnderFloor(array $row, ?float $minValue): ?float
+    {
+        $reading = $row['reading'] ?? null;
+
+        return $minValue !== null && $reading !== null && $reading < $minValue ? $reading : null;
     }
 
     /**

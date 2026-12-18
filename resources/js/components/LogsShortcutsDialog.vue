@@ -22,7 +22,7 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
     { keys: ['G'], label: 'Jump to the oldest loaded line' },
     { keys: ['o', 'Enter'], label: 'Expand or collapse the line' },
     { keys: ['y'], label: 'Copy the line' },
-    { keys: ['/'], label: 'Search log bodies' },
+    { keys: ['/'], label: 'Write a query' },
     { keys: ['Esc'], label: 'Collapse, then leave the line' },
     { keys: ['?'], label: 'This sheet' },
 ];

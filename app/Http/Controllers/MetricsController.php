@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Controllers\Concerns\ResolvesTeamProjects;
+use App\Models\MetricCard;
 use App\Models\Project;
+use App\Models\Team;
 use App\Services\Metrics\HostCharts;
 use App\Services\Metrics\MetricFilters;
 use App\Services\Metrics\MetricQuery;
@@ -13,7 +15,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * The metrics page's two tabs: Hosts — every machine the host-metrics receiver
+ * The metrics page's first two tabs (Dashboards is {@see MetricDashboardsController}): Hosts — every machine the host-metrics receiver
  * reports, and a fixed set of charts for one of them — and the explorer: one
  * metric, filtered and optionally split by an attribute, charted over a window.
  *
@@ -60,7 +62,33 @@ class MetricsController extends Controller
             'catalog' => Inertia::defer(fn (): array => $metrics->catalog($projectIds, $filters)),
             'attributes' => Inertia::defer(fn (): array => $metrics->attributes($projectIds, $filters)),
             'series' => Inertia::defer(fn (): array => $metrics->series($projectIds, $filters), 'chart'),
+            // What "Add to dashboard" offers, and the saved card being edited.
+            'dashboards' => MetricDashboardsController::dashboardOptions($team),
+            'card' => $this->editedCard($request, $team),
         ]);
+    }
+
+    /**
+     * The saved card `?card=` names, when a dashboard sent the reader here to
+     * change its query. An id this team does not own is simply no card.
+     *
+     * @return array{id: int, name: string, dashboardIds: list<int>}|null
+     */
+    private function editedCard(Request $request, Team $team): ?array
+    {
+        $id = $request->validate(['card' => ['nullable', 'integer']])['card'] ?? null;
+
+        if ($id === null) {
+            return null;
+        }
+
+        $card = MetricCard::query()->whereBelongsTo($team)->with('dashboards')->find((int) $id);
+
+        return $card === null ? null : [
+            'id' => $card->id,
+            'name' => $card->name,
+            'dashboardIds' => array_values($card->dashboards->modelKeys()),
+        ];
     }
 
     /**

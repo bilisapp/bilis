@@ -8,6 +8,7 @@ import { useChartTokens } from '@/composables/useChartTokens';
 import {
     breachRanges,
     compareLabel,
+    DAILY_PEAK,
     formatAlertValue,
     formatLabels,
     formatSeconds,
@@ -206,6 +207,10 @@ const caption = computed(() => {
 
     const each = formatSeconds(props.result.stepSeconds);
     const window = formatSeconds(props.result.windowSeconds);
+
+    if (props.compare?.baseline === DAILY_PEAK) {
+        return `Each point is ${each} as × normal: divided by the busiest ${each} of a usual day in the week before.`;
+    }
 
     if (props.compare) {
         return `Each point is ${each} as × normal: divided by the same ${each} ${compareLabel(props.compare)}.`;

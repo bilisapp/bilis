@@ -39,6 +39,12 @@ class SaveAlertRuleRequest extends FormRequest
     public const MAX_HOLD_SECONDS = 3_600;
 
     /**
+     * Longer than `for`: holding a firing series costs nothing but a later
+     * "resolved", and a level that hovers at its threshold needs hours.
+     */
+    public const MAX_KEEP_FIRING_SECONDS = 21_600;
+
+    /**
      * Determine if the user is authorized to make this request.
      */
     public function authorize(): bool
@@ -112,7 +118,7 @@ class SaveAlertRuleRequest extends FormRequest
             'window_seconds' => ['required', 'integer', 'min:'.self::MIN_WINDOW_SECONDS, 'max:'.$maxWindow],
             'interval_seconds' => ['required', 'integer', Rule::in(self::INTERVALS)],
             'for_seconds' => ['required', 'integer', 'min:0', 'max:'.self::MAX_HOLD_SECONDS],
-            'keep_firing_for_seconds' => ['required', 'integer', 'min:0', 'max:'.self::MAX_HOLD_SECONDS],
+            'keep_firing_for_seconds' => ['required', 'integer', 'min:0', 'max:'.self::MAX_KEEP_FIRING_SECONDS],
             'no_data_state' => ['required', 'string', Rule::enum(NoDataState::class)],
             'severity' => ['required', 'string', Rule::enum(AlertSeverity::class)],
         ];

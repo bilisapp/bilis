@@ -63,11 +63,11 @@ Each entry is the full shape of an `AlertRule`, plus `key`, `version`, `requires
 
 | Key | Requires | Rule | Severity |
 | --- | --- | --- | --- |
-| `logs.error_spike` | logs | count of ERROR+FATAL logs per service, 10 min, **> 3× the same window last week**, `min_events` 20, every 5 min, keep firing 30 min (v2; was 10 min, which flapped on a spike that dipped under `min_events` for one window) | warning |
+| `logs.error_spike` | logs | count of ERROR+FATAL logs per service, 10 min, **> 3× a usual day's busiest 10 min** (`compare.baseline = daily_peak`, v3), `min_events` 20, every 5 min, keep firing 30 min (v2; was 10 min, which flapped on a spike that dipped under `min_events` for one window) | warning |
 | `traces.error_rate` | traces | `error_ratio` of server spans per service, 10 min, **> 5 %**, `min_events` 50, `for` 5 min, every 5 min | critical |
-| `traces.latency_regression` | traces | p95 of server spans per service, 15 min, **> 2× last week**, `min_events` 50, `for` 10 min, every 5 min | warning |
+| `traces.latency_regression` | traces | p95 of server spans per service, 15 min, **> 2× last week and ≥ 500 ms** (`min_value`), `min_events` 100, `for` 10 min, every 5 min, keep firing 30 min (v2) | warning |
 | `hosts.disk_full` | hosts | `system.filesystem.utilization` max per host, 10 min, **> 0.90**, `for` 10 min, every 5 min | critical |
-| `hosts.memory_pressure` | hosts | `system.memory.utilization` (`state=used`) avg per host, 10 min, **> 0.95**, `for` 10 min, every 5 min | warning |
+| `hosts.memory_pressure` | hosts | `system.memory.utilization` (`state=used`) avg per host, 10 min, **> 0.95**, `for` 30 min, every 5 min, keep firing 2 h (v2) | warning |
 | `hosts.silent` | hosts | `system.memory.utilization` last per host, 5 min, condition never true, **`no_data_state = firing`**, `for` 10 min, every 5 min | critical |
 
 The default issue alerts are not templates: they are the default channel with `issue_events = true`
@@ -134,6 +134,23 @@ working channel, so the dashboard alone surfaces what matters.
 
 ML anomaly detection, seasonality models, forecasting, per-template tuning wizards, and auto-tuning
 thresholds from feedback. Revisit after real data shows which defaults are noisy.
+
+## Noise review, 2026-12-10
+
+A month of real notifications, and what each noisy default was changed to:
+
+- **Memory pressure** fired and resolved 43 times in five days (86 mails) on a host sitting at
+  93–96 %. Replaying those events, `for` 30 min with `keep_firing_for` 2 h sends 18.
+- **Slower than last week** fired 15 times in two days on a service whose weekly p95 is 35 ms:
+  2× of fast is fast. Hence `query.min_value` (compared trace percentiles, milliseconds).
+- **Error spike** fired almost daily on one job that fails every day at no fixed hour: "the same
+  ten minutes last week" is empty by chance. Hence `compare.baseline = daily_peak`: the median,
+  over the seven days before the window, of each day's busiest window. Median, so one incident does
+  not mask the next. Still plain arithmetic; the history is read only for a series that already
+  has `min_events`.
+- **Rule error**: one overloaded read sent three mails (the rule error and two new issues). The
+  event now waits for the second failure in a row, and `AlertSourceUnavailable` is no longer
+  reported on top of the ClickHouse error that caused it.
 
 ## Build order
 

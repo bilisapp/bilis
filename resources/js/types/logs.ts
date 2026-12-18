@@ -34,6 +34,12 @@ export type LogFilters = {
     service: string | null;
     severity: SeverityLevel[];
     search: string | null;
+    /** The query bar's text, as typed; see `lib/logQuery.ts`. */
+    query: string | null;
+    /** Why the server could not read it, in which case nothing was searched. */
+    queryError: string | null;
+    traceId: string | null;
+    spanId: string | null;
     from: string;
     to: string;
     cursor: string | null;

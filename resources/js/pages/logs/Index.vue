@@ -17,9 +17,20 @@ import TracePanel from '@/components/TracePanel.vue';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
+import { useLogAttributes } from '@/composables/useLogAttributes';
 import { useLogKeyboard } from '@/composables/useLogKeyboard';
 import { useTailStatus } from '@/composables/useTailStatus';
 import { useTailTabBadge } from '@/composables/useTailTabBadge';
+import {
+    appendTerm,
+    parseLogQuery,
+    queryFromFilters,
+    queryLevels,
+    queryServiceLabel,
+    querySingleService,
+    withLevels,
+    withService,
+} from '@/lib/logQuery';
 import { autofixTargetFor, formatLogEntry } from '@/lib/logRow';
 import {
     DEFAULT_RANGE_PRESET,
@@ -36,7 +47,8 @@ import {
     older as logsOlder,
     tail as logsTail,
 } from '@/routes/logs';
-import { panel as tracePanel } from '@/routes/traces';
+import { index as metricsIndex } from '@/routes/metrics';
+import { index as tracesIndex, panel as tracePanel } from '@/routes/traces';
 import type {
     LogAutofixState,
     LogEntry,
@@ -138,9 +150,10 @@ watch(
 );
 
 const project = ref<string | null>(props.filters.project);
-const service = ref<string | null>(props.filters.service);
-const severity = ref<SeverityLevel[]>(props.filters.severity);
-const search = ref<string | null>(props.filters.search);
+/** The query on screen: the one the rows and the chart answer. */
+const query = ref(queryFromFilters(props.filters));
+/** The query in the field, which nothing has been asked of yet. */
+const draft = ref(query.value);
 const from = ref(props.filters.from);
 const to = ref(props.filters.to);
 const range = ref<LogRangePreset>(
@@ -151,9 +164,15 @@ watch(
     () => props.filters,
     (filters) => {
         project.value = filters.project;
-        service.value = filters.service;
-        severity.value = filters.severity;
-        search.value = filters.search;
+
+        const answered = queryFromFilters(filters);
+
+        // What is being typed survives a reload of the query it started from.
+        if (answered !== query.value) {
+            query.value = answered;
+            draft.value = answered;
+        }
+
         from.value = filters.from;
         to.value = filters.to;
         range.value = presetForRange(filters.from, filters.to);
@@ -162,6 +181,11 @@ watch(
         olderCursor.value = null;
     },
 );
+
+const terms = computed(() => parseLogQuery(query.value).terms);
+
+/** What the chart's legend has pressed: the levels the query keeps. */
+const severity = computed(() => queryLevels(terms.value));
 
 /**
  * The window that should be sent to the server for the active preset.
@@ -184,30 +208,25 @@ const resolvedWindow = (): { from: string; to: string } => {
 const filterQuery = (window: {
     from: string;
     to: string;
-}): Record<string, string | string[]> => {
-    const query: Record<string, string | string[]> = {
+}): Record<string, string> => {
+    const parameters: Record<string, string> = {
         from: window.from,
         to: window.to,
     };
 
     if (project.value) {
-        query.project = project.value;
+        parameters.project = project.value;
     }
 
-    if (service.value) {
-        query.service = service.value;
+    if (query.value) {
+        parameters.query = query.value;
     }
 
-    if (severity.value.length > 0) {
-        query.severity = severity.value;
-    }
-
-    if (search.value) {
-        query.search = search.value;
-    }
-
-    return query;
+    return parameters;
 };
+
+/** A question is on its way; Run says so. */
+const running = ref(false);
 
 const applyFilters = () => {
     const window = resolvedWindow();
@@ -216,6 +235,12 @@ const applyFilters = () => {
         preserveState: true,
         preserveScroll: true,
         replace: true,
+        onStart: () => {
+            running.value = true;
+        },
+        onFinish: () => {
+            running.value = false;
+        },
     });
 };
 
@@ -224,9 +249,7 @@ const applyFilters = () => {
  */
 type FilterSnapshot = {
     project: string | null;
-    service: string | null;
-    severity: SeverityLevel[];
-    search: string | null;
+    query: string;
     from: string;
     to: string;
     range: LogRangePreset;
@@ -250,9 +273,7 @@ const history = ref<FilterSnapshot[]>([]);
 
 const currentSnapshot = (): FilterSnapshot => ({
     project: project.value,
-    service: service.value,
-    severity: [...severity.value],
-    search: search.value,
+    query: query.value,
     from: from.value,
     to: to.value,
     range: range.value,
@@ -260,13 +281,10 @@ const currentSnapshot = (): FilterSnapshot => ({
 
 const sameSnapshot = (a: FilterSnapshot, b: FilterSnapshot): boolean =>
     a.project === b.project &&
-    a.service === b.service &&
-    a.search === b.search &&
+    a.query === b.query &&
     a.from === b.from &&
     a.to === b.to &&
-    a.range === b.range &&
-    a.severity.length === b.severity.length &&
-    a.severity.every((level) => b.severity.includes(level));
+    a.range === b.range;
 
 /**
  * Record the state a change is about to leave behind.
@@ -288,9 +306,8 @@ const pushHistory = () => {
 
 const applySnapshot = (snapshot: FilterSnapshot) => {
     project.value = snapshot.project;
-    service.value = snapshot.service;
-    severity.value = [...snapshot.severity];
-    search.value = snapshot.search;
+    query.value = snapshot.query;
+    draft.value = snapshot.query;
     from.value = snapshot.from;
     to.value = snapshot.to;
     range.value = snapshot.range;
@@ -320,9 +337,8 @@ const stepBack = () => {
 const isDefaultFilters = computed(
     () =>
         project.value === null &&
-        service.value === null &&
-        search.value === null &&
-        severity.value.length === 0 &&
+        query.value === '' &&
+        draft.value === '' &&
         range.value === DEFAULT_RANGE_PRESET,
 );
 
@@ -338,20 +354,16 @@ const resetFilters = () => {
     pushHistory();
 
     project.value = null;
-    service.value = null;
-    severity.value = [];
-    search.value = null;
+    query.value = '';
+    draft.value = '';
     range.value = DEFAULT_RANGE_PRESET;
 
     applyFilters();
 };
 
 /*
- * Every handler below leaves early when it is handed the value it already
- * holds. That is not just a saved request: the search box debounces by 350ms,
- * so a step back taken mid-keystroke would otherwise be followed by the
- * pending emit re-recording the state it had just restored, and the next step
- * back would appear to do nothing.
+ * The handlers below leave early when handed the value they already hold: a
+ * step back that changes nothing the reader can see would look broken.
  */
 
 const onRange = (value: LogRangePreset) => {
@@ -395,41 +407,79 @@ const onProject = (value: string | null) => {
     applyFilters();
 };
 
-const onService = (value: string | null) => {
-    if (value === service.value) {
+/**
+ * Ask the given query.
+ *
+ * Asking the same one again is not a no-op: a preset window is re-resolved
+ * against now, so Run is also the refresh.
+ */
+const runQuery = (text: string) => {
+    const next = text.trim();
+
+    draft.value = next;
+
+    if (parseLogQuery(next).error) {
+        refusedDraft.value = next;
+
         return;
     }
 
-    pushHistory();
-
-    service.value = value;
-    applyFilters();
-};
-
-const onSeverity = (value: SeverityLevel[]) => {
-    if (
-        value.length === severity.value.length &&
-        value.every((level) => severity.value.includes(level))
-    ) {
-        return;
+    if (next !== query.value) {
+        pushHistory();
+        query.value = next;
     }
 
-    pushHistory();
-
-    severity.value = value;
     applyFilters();
 };
 
-const onSearch = (value: string | null) => {
-    if (value === search.value) {
-        return;
-    }
+/** The draft Run refused, so its error shows until the text is changed. */
+const refusedDraft = ref<string | null>(null);
 
-    pushHistory();
+const showQueryError = computed(
+    () => draft.value === refusedDraft.value || draft.value === query.value,
+);
 
-    search.value = value;
-    applyFilters();
-};
+/**
+ * The text a chip, the legend or a row's attribute edits: what is in the field
+ * when it parses, so an unrun edit is kept; otherwise the query on screen. A
+ * draft that does not parse is replaced, because its terms past the error
+ * cannot be told apart, so there is nothing to edit in place.
+ */
+const editableQuery = () =>
+    parseLogQuery(draft.value).error ? query.value : draft.value;
+
+const onService = (value: string | null) =>
+    runQuery(withService(editableQuery(), value));
+
+const onSeverity = (levels: SeverityLevel[]) =>
+    runQuery(withLevels(editableQuery(), levels));
+
+const onAttributeFilter = (term: string) =>
+    runQuery(appendTerm(editableQuery(), term));
+
+const {
+    keys: attributeKeys,
+    values: attributeValues,
+    loadKeys,
+    loadValues,
+} = useLogAttributes(() => ({
+    teamSlug: teamSlug.value,
+    project: project.value,
+    from: from.value,
+    to: to.value,
+}));
+
+/** The window and scope on screen, as the other signals' pages read them. */
+const siblingQuery = computed(() => {
+    const service = querySingleService(terms.value);
+
+    return {
+        from: from.value,
+        to: to.value,
+        ...(project.value ? { project: project.value } : {}),
+        ...(service ? { service } : {}),
+    };
+});
 
 const expandedKey = ref<string | null>(null);
 const liveTail = ref(false);
@@ -813,16 +863,15 @@ const onWiden = () => onRange('7d');
 const activeFilterCount = computed(
     () =>
         (project.value ? 1 : 0) +
-        (service.value ? 1 : 0) +
-        (search.value ? 1 : 0) +
-        (severity.value.length > 0 ? 1 : 0),
+        // A query that could not be read is still something to clear.
+        (terms.value.length || (query.value === '' ? 0 : 1)),
 );
 
 /** The scope the stream covers, printed above the title. */
 const scopeTrail = computed(() => [
     props.projects.find((item) => item.slug === project.value)?.name ??
         'All projects',
-    service.value ?? 'All services',
+    queryServiceLabel(query.value) ?? 'All services',
 ]);
 
 const windowLabel = computed(() =>
@@ -912,34 +961,6 @@ const dayStarts = computed(() => {
                     <RotateCcw class="size-4" />
                     Reset
                 </Button>
-                <Button
-                    type="button"
-                    class="ml-1"
-                    data-test="logs-live-tail"
-                    :variant="liveTail ? 'outline' : 'default'"
-                    :aria-pressed="liveTail"
-                    @click="liveTail = !liveTail"
-                >
-                    <span
-                        class="relative flex size-2 items-center justify-center"
-                    >
-                        <span
-                            v-if="liveTail"
-                            class="absolute inline-flex size-2 animate-ping rounded-full bg-severity-info opacity-60 motion-reduce:hidden"
-                        />
-                        <span
-                            :class="
-                                cn(
-                                    'relative inline-flex size-2 rounded-full',
-                                    liveTail
-                                        ? 'bg-severity-info'
-                                        : 'ring-[1.5px] ring-current ring-inset',
-                                )
-                            "
-                        />
-                    </span>
-                    {{ liveTail ? 'Live' : 'Go live' }}
-                </Button>
             </template>
         </PageHeader>
 
@@ -954,17 +975,29 @@ const dayStarts = computed(() => {
         <template v-else>
             <div class="flex flex-col gap-5 px-4 pb-5 md:px-10">
                 <LogsToolbar
+                    v-model:query="draft"
+                    v-model:live-tail="liveTail"
                     :projects="projects"
                     :services="services"
+                    :attribute-keys="attributeKeys"
+                    :attribute-values="attributeValues"
                     :project="project"
-                    :service="service"
-                    :search="search"
+                    :show-query-error="showQueryError"
                     :range="range"
                     :from="from"
                     :to="to"
+                    :running="running"
+                    :traces-href="
+                        tracesIndex(teamSlug, { query: siblingQuery }).url
+                    "
+                    :metrics-href="
+                        metricsIndex(teamSlug, { query: siblingQuery }).url
+                    "
+                    @run="runQuery(draft)"
+                    @need-keys="loadKeys"
+                    @need-values="loadValues"
                     @update:project="onProject"
                     @update:service="onService"
-                    @update:search="onSearch"
                     @update:range="onRange"
                     @update:window="onWindow"
                 />
@@ -1089,6 +1122,21 @@ const dayStarts = computed(() => {
                         </div>
 
                         <div
+                            v-else-if="filters.queryError"
+                            class="flex h-full flex-col items-center justify-center gap-2 px-6 py-16 text-center"
+                            data-test="logs-query-unreadable"
+                        >
+                            <p class="text-sm font-semibold">
+                                This query could not be read
+                            </p>
+                            <p
+                                class="max-w-sm text-sm text-balance text-muted-foreground"
+                            >
+                                {{ filters.queryError }} Nothing was searched.
+                            </p>
+                        </div>
+
+                        <div
                             v-else-if="rows.length === 0"
                             class="flex h-full flex-col items-center justify-center gap-4 px-6 py-16 text-center"
                             data-test="logs-empty"
@@ -1185,7 +1233,9 @@ const dayStarts = computed(() => {
                                     @toggle="
                                         toggleExpanded(entryKey(entry, index))
                                     "
+                                    filterable
                                     @trace="onRowTrace(entry)"
+                                    @filter="onAttributeFilter"
                                 />
                             </template>
 

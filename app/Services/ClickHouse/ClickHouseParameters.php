@@ -12,6 +12,18 @@ namespace App\Services\ClickHouse;
 final class ClickHouseParameters
 {
     /**
+     * A string as a `String` parameter value.
+     *
+     * ClickHouse decodes backslash escapes in one, so a bare `App\timeout`
+     * would be compared as `App<tab>imeout`. Needed wherever the value can
+     * hold a backslash; an `Array(String)` carries its own quoting below.
+     */
+    public static function string(string $value): string
+    {
+        return strtr($value, ['\\' => '\\\\', "\t" => '\t', "\n" => '\n', "\r" => '\r']);
+    }
+
+    /**
      * A list of strings as an `Array(String)` parameter value.
      *
      * Service names and the like come from customer telemetry, so the

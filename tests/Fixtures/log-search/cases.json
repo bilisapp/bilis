@@ -1,0 +1,809 @@
+[
+  {
+    "query": "",
+    "terms": [],
+    "error": null
+  },
+  {
+    "query": "   \t ",
+    "terms": [],
+    "error": null
+  },
+  {
+    "query": "timeout",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "timeout",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "connection  refused",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "connection",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      },
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "refused",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "\"connection refused\"",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "connection refused",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "-timeout -\"read only\"",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "timeout",
+            "wildcard": false
+          }
+        ],
+        "negated": true
+      },
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "read only",
+            "wildcard": false
+          }
+        ],
+        "negated": true
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "\"\"",
+    "terms": [],
+    "error": null
+  },
+  {
+    "query": "-\"\"",
+    "terms": [],
+    "error": null
+  },
+  {
+    "query": "- --force",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "-",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      },
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "--force",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "time*",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "time*",
+            "wildcard": true
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "\"time*\" *",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "time*",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      },
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "*",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "TypeError: https://example.com/a?b=1 12:30:00",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "TypeError:",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      },
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "https://example.com/a?b=1",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      },
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "12:30:00",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "App\\Exceptions\\Declined",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "App\\Exceptions\\Declined",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "\"say \\\"hi\\\" to C:\\\\dir\\new\"",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "say \"hi\" to C:\\dir\\new",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "don\"t stop",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "don\"t",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      },
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "stop",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "a,b",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "a,b",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "service:api",
+    "terms": [
+      {
+        "field": "service",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "api",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "-Service:api,worker",
+    "terms": [
+      {
+        "field": "service",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "api",
+            "wildcard": false
+          },
+          {
+            "value": "worker",
+            "wildcard": false
+          }
+        ],
+        "negated": true
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "service:\"my api\",\"b,c\"",
+    "terms": [
+      {
+        "field": "service",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "my api",
+            "wildcard": false
+          },
+          {
+            "value": "b,c",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "service:api-*",
+    "terms": [
+      {
+        "field": "service",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "api-*",
+            "wildcard": true
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "level:error,FATAL",
+    "terms": [
+      {
+        "field": "level",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "error",
+            "wildcard": false
+          },
+          {
+            "value": "fatal",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "severity:>=warning",
+    "terms": [
+      {
+        "field": "level",
+        "key": null,
+        "operator": ">=",
+        "values": [
+          {
+            "value": "warn",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "level:<info",
+    "terms": [
+      {
+        "field": "level",
+        "key": null,
+        "operator": "<",
+        "values": [
+          {
+            "value": "info",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "trace:4BF92F3577B34DA6A3CE929D0E0E4736",
+    "terms": [
+      {
+        "field": "trace",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "4bf92f3577b34da6a3ce929d0e0e4736",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "span_id:00f067aa0ba902b7",
+    "terms": [
+      {
+        "field": "span",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "00f067aa0ba902b7",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "@http.status_code:500,502",
+    "terms": [
+      {
+        "field": "attribute",
+        "key": "http.status_code",
+        "operator": "=",
+        "values": [
+          {
+            "value": "500",
+            "wildcard": false
+          },
+          {
+            "value": "502",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "@http.status_code:>=500",
+    "terms": [
+      {
+        "field": "attribute",
+        "key": "http.status_code",
+        "operator": ">=",
+        "values": [
+          {
+            "value": "500",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "@temp:<-1.5",
+    "terms": [
+      {
+        "field": "attribute",
+        "key": "temp",
+        "operator": "<",
+        "values": [
+          {
+            "value": "-1.5",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "-@http.route:/health*",
+    "terms": [
+      {
+        "field": "attribute",
+        "key": "http.route",
+        "operator": "=",
+        "values": [
+          {
+            "value": "/health*",
+            "wildcard": true
+          }
+        ],
+        "negated": true
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "@user.id:*",
+    "terms": [
+      {
+        "field": "attribute",
+        "key": "user.id",
+        "operator": "=",
+        "values": [
+          {
+            "value": "*",
+            "wildcard": true
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "@url:\"https://a.b/c d\"",
+    "terms": [
+      {
+        "field": "attribute",
+        "key": "url",
+        "operator": "=",
+        "values": [
+          {
+            "value": "https://a.b/c d",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "@url:https://a.b/c",
+    "terms": [
+      {
+        "field": "attribute",
+        "key": "url",
+        "operator": "=",
+        "values": [
+          {
+            "value": "https://a.b/c",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "@user.id:\"\"",
+    "terms": [
+      {
+        "field": "attribute",
+        "key": "user.id",
+        "operator": "=",
+        "values": [
+          {
+            "value": "",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "@handle",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "@handle",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "služba:áno @mesto:Košice",
+    "terms": [
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "služba:áno",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      },
+      {
+        "field": "attribute",
+        "key": "mesto",
+        "operator": "=",
+        "values": [
+          {
+            "value": "Košice",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "service:api level:error boom",
+    "terms": [
+      {
+        "field": "service",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "api",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      },
+      {
+        "field": "level",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "error",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      },
+      {
+        "field": "text",
+        "key": null,
+        "operator": "=",
+        "values": [
+          {
+            "value": "boom",
+            "wildcard": false
+          }
+        ],
+        "negated": false
+      }
+    ],
+    "error": null
+  },
+  {
+    "query": "\"open",
+    "terms": [],
+    "error": "A quote is never closed."
+  },
+  {
+    "query": "service:\"open",
+    "terms": [],
+    "error": "A quote is never closed."
+  },
+  {
+    "query": "service:",
+    "terms": [],
+    "error": "service: needs a value."
+  },
+  {
+    "query": "service: api",
+    "terms": [],
+    "error": "service: needs a value."
+  },
+  {
+    "query": "service:api,",
+    "terms": [],
+    "error": "service: needs a value."
+  },
+  {
+    "query": "@http.route:",
+    "terms": [],
+    "error": "@http.route: needs a value."
+  },
+  {
+    "query": "@a:>",
+    "terms": [],
+    "error": "@a: needs a value."
+  },
+  {
+    "query": "severity:loud",
+    "terms": [],
+    "error": "level: takes trace, debug, info, warn, error or fatal."
+  },
+  {
+    "query": "level:err*",
+    "terms": [],
+    "error": "level: takes trace, debug, info, warn, error or fatal."
+  },
+  {
+    "query": "level:>warn,error",
+    "terms": [],
+    "error": "A comparison takes one value."
+  },
+  {
+    "query": "service:>api",
+    "terms": [],
+    "error": "Only level and @attributes can be compared."
+  },
+  {
+    "query": "@a:>=big",
+    "terms": [],
+    "error": "@a: needs a number to compare with."
+  },
+  {
+    "query": "trace:abc",
+    "terms": [],
+    "error": "trace: takes a 32-character hex id."
+  },
+  {
+    "query": "span:4bf92f3577b34da6a3ce929d0e0e4736",
+    "terms": [],
+    "error": "span: takes a 16-character hex id."
+  },
+  {
+    "query": "w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w19 w20",
+    "terms": [],
+    "error": "A query can hold 20 terms."
+  }
+]

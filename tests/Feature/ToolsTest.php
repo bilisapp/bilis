@@ -76,6 +76,37 @@ it('converts a timestamp on the server', function () {
         ->assertSee('data-test="timestamp-error"', false);
 });
 
+it('answers a typed date with its timestamp first', function () {
+    $page = html(get(route('tools.timestamp', ['value' => '2026-12-10 14:30:00', 'tz' => 'Europe/Bratislava']))->assertOk());
+
+    expect($page)->toContain('data-test="timestamp-s">1796909400<')
+        ->and(strpos($page, 'data-test="timestamp-s"'))->toBeLessThan(strpos($page, 'data-test="timestamp-iso"'));
+
+    $page = html(get(route('tools.timestamp', ['value' => '1796913000']))->assertOk());
+
+    expect($page)->toContain('2026-12-10T14:30:00.000000000Z')
+        ->and(strpos($page, 'data-test="timestamp-iso"'))->toBeLessThan(strpos($page, 'data-test="timestamp-s"'));
+});
+
+it('leads the converter with both directions and shows every FAQ it marks up', function () {
+    $content = (string) get(route('tools.timestamp'))->assertOk()->getContent();
+
+    expect($content)->toContain('<title>Unix timestamp converter: date to epoch and back');
+
+    preg_match_all('#<script type="application/ld\+json"[^>]*>(.*?)</script>#s', $content, $blocks);
+    $faq = collect($blocks[1])
+        ->map(fn (string $json): array => json_decode($json, true, flags: JSON_THROW_ON_ERROR))
+        ->firstWhere('@type', 'FAQPage');
+
+    expect($faq['mainEntity'])->not->toBeEmpty();
+
+    foreach ($faq['mainEntity'] as $question) {
+        expect($content)
+            ->toContain('<h3>'.e($question['name']).'</h3>')
+            ->toContain('<p>'.e($question['acceptedAnswer']['text']).'</p>');
+    }
+});
+
 it('points canonical at the bare path, whatever the query string', function () {
     expect(html(get(route('contact.show', ['topic' => 'upgrade']))->assertOk()))
         ->toContain('<link rel="canonical" href="'.route('contact.show').'">');

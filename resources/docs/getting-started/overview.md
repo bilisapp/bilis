@@ -22,8 +22,9 @@ Grafana stack to operate.
   `otel_logs`, `otel_traces` and the five `otel_metrics_*` tables are the ones the upstream OpenTelemetry
   ClickHouse exporter writes, so the storage layer is not a private format you
   would have to migrate out of.
-- **A log viewer**: time range, project / service / severity filters, full-text
-  search over the message body, and live tail.
+- **A log viewer**: one query bar for full-text search and filters on service,
+  level, trace and any attribute, with suggestions as you type, plus live tail.
+  See [Log search](/docs/reference/log-search).
 - **A trace viewer**: a trace list with live tail, a span waterfall per trace,
   and latency per service.
 - **A metrics explorer**: one metric at a time, filtered by service and
@@ -35,6 +36,9 @@ Grafana stack to operate.
 - **Alerting**: threshold rules over logs, traces and metrics, with
   Prometheus-style pending / firing / resolved states, delivered by email,
   Slack or a signed webhook. See [Alerting](/docs/reference/alerting).
+- **Dashboards** of metric charts: save an explorer query as a card and arrange
+  cards on as many dashboards as you need. See
+  [Metric dashboards](/docs/reference/dashboards).
 - **A Sentry-SDK-compatible endpoint** for shipping exceptions your app already
   catches, stored as error logs. See
   [Sentry-compatible ingest](/docs/ingestion/sentry).
@@ -46,7 +50,8 @@ Grafana stack to operate.
 
 Said plainly, so you can plan around it:
 
-- No user-defined dashboards, no saved searches. Alerting is threshold rules
+- Dashboards hold [metric charts](/docs/reference/dashboards) only: no log or
+  trace cards, and no saved searches. Alerting is threshold rules
   only — no anomaly detection, escalation or on-call.
 - No eBPF collection, no S3 tiering, no ClickHouse replication.
 - No self-serve billing. bilis.app has a Free plan with published limits; paid

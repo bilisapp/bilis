@@ -33,8 +33,8 @@ final class ToolCatalog
             ],
             [
                 'route' => 'tools.timestamp',
-                'name' => 'Timestamp converter',
-                'summary' => 'Unix seconds, milliseconds, microseconds and nanoseconds to dates and back — OTLP and ClickHouse formats included.',
+                'name' => 'Unix timestamp converter',
+                'summary' => 'A date to its Unix timestamp, or an epoch timestamp to a date, in seconds, milliseconds, microseconds and nanoseconds.',
             ],
             [
                 'route' => 'tools.crawler-view',

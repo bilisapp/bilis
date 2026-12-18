@@ -33,7 +33,7 @@ Instructions for the daily autonomous agent that improves organic search for bil
   - Never call Bilis **open source**. It is FSL-1.1-ALv2: "source-available"; each release becomes Apache 2.0 after two years. This holds even when targeting an "open source X alternative" keyword.
   - Never claim Bilis is the first or only MCP observability server (Datadog and Google Cloud have MCP servers).
   - Self-hosting is free and first-class; say so wherever the hosted service is mentioned. Hosted Free-plan limits are **soft** (measured and warned about, never enforced) and are read through `PlanLimits`, never typed as literals. Paid tiers are "contact us": nothing is purchasable.
-  - State the limits honestly: single node, no backup/replication, OTLP over HTTP only (no gRPC), no user-defined dashboards, no saved searches, no eBPF, no S3 tiering. Never promise a date for anything.
+  - State the limits honestly: single node, no backup/replication, OTLP over HTTP only (no gRPC), dashboards hold metric charts only (no log or trace cards), no saved searches, no eBPF, no S3 tiering. Never promise a date for anything.
   - Comparison pages take every price from `LogVolumeEstimate`, keep a "when to stay on X" column, date competitor facts, and name the trademark owner. Vendor claims must be checkable on the vendor's public site.
   - Envelope ingest: the vendor (Sentry) may be named in public copy and docs, never in class, route, prop or attribute names.
   - Voice: dry, precise, honest, benefit-led. Keep ClickHouse/Laravel/protobuf detail off the homepage. Public pages use the `x-ui` components and app.css tokens, never arbitrary Tailwind values.
