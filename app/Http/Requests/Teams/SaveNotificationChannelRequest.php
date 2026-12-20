@@ -89,6 +89,7 @@ class SaveNotificationChannelRequest extends FormRequest
             'name' => ['required', 'string', 'max:80'],
             'enabled' => ['sometimes', 'boolean'],
             'issue_events' => ['sometimes', 'boolean'],
+            'uptime_events' => ['sometimes', 'boolean'],
             ...($type === null ? ['config' => ['required', 'array']] : NotificationChannelConfig::rules($type)),
         ];
     }

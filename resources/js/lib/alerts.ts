@@ -46,6 +46,9 @@ export const ALERT_EVENT_LABEL: Record<AlertEventType, string> = {
     rule_error: 'Rule error',
     issue_new: 'New issue',
     issue_regressed: 'Regressed issue',
+    uptime_down: 'Check down',
+    uptime_recovered: 'Check recovered',
+    uptime_tls_expiring: 'Certificate expiring',
 };
 
 export const NO_DATA_LABEL: Record<NoDataState, string> = {

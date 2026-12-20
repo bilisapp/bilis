@@ -1,0 +1,5 @@
+dist/
+deploy/
+*.md
+Dockerfile
+.dockerignore

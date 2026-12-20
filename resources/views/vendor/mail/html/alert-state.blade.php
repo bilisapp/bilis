@@ -6,10 +6,13 @@
         'error' => 'Rule error',
         'new' => 'New issue',
         'regressed' => 'Regressed issue',
+        'down' => 'Check down',
+        'recovered' => 'Check recovered',
+        'tls_expiring' => 'Certificate expiring',
         default => 'Test',
     };
     $dot = match ($state) {
-        'firing', 'new', 'regressed' => 'alert-dot-error',
+        'firing', 'new', 'regressed', 'down', 'tls_expiring' => 'alert-dot-error',
         'error' => 'alert-dot-ink',
         default => 'alert-dot-hollow',
     };

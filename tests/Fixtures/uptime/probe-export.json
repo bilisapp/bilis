@@ -1,0 +1,286 @@
+{
+  "resourceMetrics": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "uptime"
+            }
+          },
+          {
+            "key": "service.version",
+            "value": {
+              "stringValue": "dev"
+            }
+          },
+          {
+            "key": "probe.name",
+            "value": {
+              "stringValue": "eu-1"
+            }
+          }
+        ]
+      },
+      "scopeMetrics": [
+        {
+          "scope": {
+            "name": "bilis-probe",
+            "version": "dev"
+          },
+          "metrics": [
+            {
+              "name": "httpcheck.duration",
+              "unit": "ms",
+              "gauge": {
+                "dataPoints": [
+                  {
+                    "timeUnixNano": "1797586880000000000",
+                    "asDouble": 0.427292,
+                    "attributes": [
+                      {
+                        "key": "uptime.target",
+                        "value": {
+                          "stringValue": "canary-0123456789abcdef"
+                        }
+                      },
+                      {
+                        "key": "http.url",
+                        "value": {
+                          "stringValue": "http://127.0.0.1:1/"
+                        }
+                      },
+                      {
+                        "key": "http.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "uptime.result",
+                        "value": {
+                          "stringValue": "down"
+                        }
+                      },
+                      {
+                        "key": "uptime.cause",
+                        "value": {
+                          "stringValue": "transport"
+                        }
+                      },
+                      {
+                        "key": "error.message",
+                        "value": {
+                          "stringValue": "dial: connect: connection refused"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "timeUnixNano": "1797586885000000000",
+                    "asDouble": 2.439167,
+                    "attributes": [
+                      {
+                        "key": "uptime.target",
+                        "value": {
+                          "stringValue": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                        }
+                      },
+                      {
+                        "key": "http.url",
+                        "value": {
+                          "stringValue": "http://127.0.0.1:18766/ok"
+                        }
+                      },
+                      {
+                        "key": "http.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "http.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "uptime.result",
+                        "value": {
+                          "stringValue": "up"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "timeUnixNano": "1797586897000000000",
+                    "asDouble": 0.639,
+                    "attributes": [
+                      {
+                        "key": "uptime.target",
+                        "value": {
+                          "stringValue": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+                        }
+                      },
+                      {
+                        "key": "http.url",
+                        "value": {
+                          "stringValue": "http://127.0.0.1:18766/fail"
+                        }
+                      },
+                      {
+                        "key": "http.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "http.status_code",
+                        "value": {
+                          "intValue": "503"
+                        }
+                      },
+                      {
+                        "key": "uptime.result",
+                        "value": {
+                          "stringValue": "down"
+                        }
+                      },
+                      {
+                        "key": "uptime.cause",
+                        "value": {
+                          "stringValue": "status"
+                        }
+                      },
+                      {
+                        "key": "error.message",
+                        "value": {
+                          "stringValue": "HTTP 503"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "timeUnixNano": "1797586917000000000",
+                    "asDouble": 1.454584,
+                    "attributes": [
+                      {
+                        "key": "uptime.target",
+                        "value": {
+                          "stringValue": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                        }
+                      },
+                      {
+                        "key": "http.url",
+                        "value": {
+                          "stringValue": "http://127.0.0.1:18766/ok"
+                        }
+                      },
+                      {
+                        "key": "http.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "http.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "uptime.result",
+                        "value": {
+                          "stringValue": "up"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "timeUnixNano": "1797586940000000000",
+                    "asDouble": 0.5305,
+                    "attributes": [
+                      {
+                        "key": "uptime.target",
+                        "value": {
+                          "stringValue": "canary-0123456789abcdef"
+                        }
+                      },
+                      {
+                        "key": "http.url",
+                        "value": {
+                          "stringValue": "http://127.0.0.1:1/"
+                        }
+                      },
+                      {
+                        "key": "http.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "uptime.result",
+                        "value": {
+                          "stringValue": "down"
+                        }
+                      },
+                      {
+                        "key": "uptime.cause",
+                        "value": {
+                          "stringValue": "transport"
+                        }
+                      },
+                      {
+                        "key": "error.message",
+                        "value": {
+                          "stringValue": "dial: connect: connection refused"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "timeUnixNano": "1797586945000000000",
+                    "asDouble": 1.992792,
+                    "attributes": [
+                      {
+                        "key": "uptime.target",
+                        "value": {
+                          "stringValue": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                        }
+                      },
+                      {
+                        "key": "http.url",
+                        "value": {
+                          "stringValue": "http://127.0.0.1:18766/ok"
+                        }
+                      },
+                      {
+                        "key": "http.method",
+                        "value": {
+                          "stringValue": "GET"
+                        }
+                      },
+                      {
+                        "key": "http.status_code",
+                        "value": {
+                          "intValue": "200"
+                        }
+                      },
+                      {
+                        "key": "uptime.result",
+                        "value": {
+                          "stringValue": "up"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

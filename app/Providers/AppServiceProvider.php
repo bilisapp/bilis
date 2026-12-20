@@ -14,6 +14,7 @@ use App\Models\Project;
 use App\Models\ProjectApiKey;
 use App\Models\ProjectRepository;
 use App\Models\Team;
+use App\Models\UptimeCheck;
 use App\Services\Autofix\LocalRunDriver;
 use App\Services\Autofix\RunDriver;
 use App\Services\Autofix\ScalewayRunDriver;
@@ -122,6 +123,17 @@ class AppServiceProvider extends ServiceProvider
             return AlertRule::query()
                 ->whereKey((int) $id)
                 ->whereHas('team', fn ($query) => $query->where('slug', is_string($teamSlug) ? $teamSlug : null))
+                ->firstOrFail();
+        });
+
+        Route::bind('uptimeCheck', function (string $id, RouteElement $route): UptimeCheck {
+            $teamSlug = $route->parameter('current_team');
+
+            abort_unless(ctype_digit($id), 404);
+
+            return UptimeCheck::query()
+                ->whereKey((int) $id)
+                ->whereHas('project.team', fn ($query) => $query->where('slug', is_string($teamSlug) ? $teamSlug : null))
                 ->firstOrFail();
         });
 

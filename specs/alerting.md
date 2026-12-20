@@ -22,8 +22,10 @@ came back. Built on the query services Bilis already has, without touching the i
   - free-form query text
   - dashboards — a rule's preview chart is not a saved chart
 - **Later, only if measured:** rollup tables, query coalescing, Alertmanager-style grouping and
-  digests, repeat notifications, uptime incidents as a source (once `specs/uptime.md` step 4
-  ships).
+  digests, repeat notifications.
+- **Uptime (shipped 2026-12-18):** not an `AlertSource`. Its own state machine decides `down`;
+  its events (`uptime_down` / `uptime_recovered` / `uptime_tls_expiring`) ride `alert_events`
+  like issue events and go to channels flagged `uptime_events` (`specs/uptime.md`).
 
 ## Patterns we follow rather than invent
 

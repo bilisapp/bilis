@@ -66,7 +66,7 @@ it('adds an email channel to every member, or to listed addresses', function () 
 
     $this->actingAs($this->owner)
         ->post(route('teams.notification-channels.store', ['team' => 'acme']), [
-            'type' => 'email', 'name' => 'On-call', 'issue_events' => true,
+            'type' => 'email', 'name' => 'On-call', 'issue_events' => true, 'uptime_events' => true,
             'config' => ['addresses' => "oncall@acme.dev\nsre@acme.dev, "],
         ])
         ->assertSessionHasNoErrors();
@@ -76,6 +76,9 @@ it('adds an email channel to every member, or to listed addresses', function () 
     expect($everyone->config)->toBe(['recipients' => 'members'])
         ->and($oncall->config)->toBe(['addresses' => ['oncall@acme.dev', 'sre@acme.dev']])
         ->and($oncall->issue_events)->toBeTrue()
+        ->and($oncall->uptime_events)->toBeTrue()
+        ->and($everyone->uptime_events)->toBeFalse()
+        ->and($oncall->toSummary()['uptimeEvents'])->toBeTrue()
         ->and($oncall->team_id)->toBe($this->team->id);
 });
 

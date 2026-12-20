@@ -26,6 +26,7 @@ class NotificationChannelFactory extends Factory
             'config' => ['addresses' => ['oncall@'.fake()->domainName()]],
             'enabled' => true,
             'issue_events' => false,
+            'uptime_events' => false,
             'last_failed_at' => null,
             'last_error' => null,
         ];
@@ -64,6 +65,14 @@ class NotificationChannelFactory extends Factory
     public function withIssueEvents(): static
     {
         return $this->state(fn (): array => ['issue_events' => true]);
+    }
+
+    /**
+     * Also receives uptime events: down, recovered, certificate expiring.
+     */
+    public function withUptimeEvents(): static
+    {
+        return $this->state(fn (): array => ['uptime_events' => true]);
     }
 
     /**

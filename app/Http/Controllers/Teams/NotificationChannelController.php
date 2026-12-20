@@ -49,6 +49,7 @@ class NotificationChannelController extends Controller
             'config' => $config,
             'enabled' => (bool) $request->validated('enabled', true),
             'issue_events' => (bool) $request->validated('issue_events', false),
+            'uptime_events' => (bool) $request->validated('uptime_events', false),
         ]);
 
         if ($generated) {
@@ -74,6 +75,7 @@ class NotificationChannelController extends Controller
             'config' => NotificationChannelConfig::prepare($notificationChannel->type, $request->config()),
             'enabled' => (bool) $request->validated('enabled', $notificationChannel->enabled),
             'issue_events' => (bool) $request->validated('issue_events', $notificationChannel->issue_events),
+            'uptime_events' => (bool) $request->validated('uptime_events', $notificationChannel->uptime_events),
         ])->save();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Notification channel saved.')]);

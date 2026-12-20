@@ -10,3 +10,4 @@ export * from './projects';
 export * from './teams';
 export * from './traces';
 export * from './ui';
+export * from './uptime';

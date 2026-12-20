@@ -7,6 +7,7 @@ import {
     Bug,
     ChartLine,
     FolderKanban,
+    HeartPulse,
     LayoutGrid,
     ScrollText,
     Waypoints,
@@ -36,6 +37,7 @@ import { index as logsIndex } from '@/routes/logs';
 import { index as metricsIndex } from '@/routes/metrics';
 import { index as projectsIndex } from '@/routes/projects';
 import { index as tracesIndex } from '@/routes/traces';
+import { index as uptimeIndex } from '@/routes/uptime';
 import type { NavItem } from '@/types';
 
 const page = usePage();
@@ -54,6 +56,10 @@ const issuesUrl = computed(() =>
 
 const alertsUrl = computed(() =>
     page.props.currentTeam ? alertsIndex(page.props.currentTeam.slug).url : '/',
+);
+
+const uptimeUrl = computed(() =>
+    page.props.currentTeam ? uptimeIndex(page.props.currentTeam.slug).url : '/',
 );
 
 const autofixUrl = computed(() =>
@@ -117,6 +123,8 @@ const issueBadge = computed(() => page.props.issueBadge ?? null);
 
 const alertBadge = computed(() => page.props.alertBadge ?? null);
 
+const uptimeBadge = computed(() => page.props.uptimeBadge ?? null);
+
 const triageNavItems = computed<NavItem[]>(() => [
     {
         title: 'Issues',
@@ -141,6 +149,20 @@ const triageNavItems = computed<NavItem[]>(() => [
                   count: alertBadge.value.firing,
                   alert: alertBadge.value.firing > 0,
                   alertLabel: 'firing',
+              }
+            : null,
+    },
+
+    // Checks down now, shaped like the alert count: the dot is the news.
+    {
+        title: 'Uptime',
+        href: uptimeUrl.value,
+        icon: HeartPulse,
+        badge: uptimeBadge.value
+            ? {
+                  count: uptimeBadge.value.down,
+                  alert: uptimeBadge.value.down > 0,
+                  alertLabel: 'down',
               }
             : null,
     },

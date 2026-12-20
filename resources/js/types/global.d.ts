@@ -4,6 +4,7 @@ import type { IssueBadgeCounts } from '@/types/issues';
 import type { NewProjectApiKey } from '@/types/projects';
 import type { Team } from '@/types/teams';
 import type { FlashToast } from '@/types/ui';
+import type { UptimeBadgeCounts } from '@/types/uptime';
 
 // Extend ImportMeta interface for Vite...
 declare module 'vite/client' {
@@ -38,6 +39,8 @@ declare module '@inertiajs/core' {
             issueBadge?: IssueBadgeCounts | null;
             /** Deferred and kept once per minute: series firing now. */
             alertBadge?: AlertBadgeCounts | null;
+            /** Deferred and kept once per minute: checks down now. */
+            uptimeBadge?: UptimeBadgeCounts | null;
             [key: string]: unknown;
         };
     }

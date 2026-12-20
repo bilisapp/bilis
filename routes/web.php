@@ -32,6 +32,8 @@ use App\Http\Controllers\StyleguideController;
 use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Controllers\ToolsController;
 use App\Http\Controllers\TracesController;
+use App\Http\Controllers\UptimeController;
+use App\Http\Controllers\UptimeHealthController;
 use App\Http\Controllers\Webhooks\GitHubWebhookController;
 use App\Http\Middleware\EnsureTeamMembership;
 use Illuminate\Support\Facades\Route;
@@ -55,6 +57,14 @@ Route::post('webhooks/github', GitHubWebhookController::class)
 Route::get('health/alerting', AlertingHealthController::class)
     ->withoutMiddleware('web')
     ->name('health.alerting');
+
+/*
+ * The same for uptime: the evaluator's heartbeat and whether enough probe
+ * regions are reporting for any verdict to be made.
+ */
+Route::get('health/uptime', UptimeHealthController::class)
+    ->withoutMiddleware('web')
+    ->name('health.uptime');
 
 Route::view('/', 'marketing.home')->name('home');
 Route::view('terms', 'marketing.terms')->name('terms');
@@ -234,6 +244,21 @@ Route::prefix('{current_team}')
         Route::delete('alerts/{alertRule}', [AlertsController::class, 'destroy'])->name('alerts.destroy');
         Route::post('alerts/{alertRule}/mute', [AlertsController::class, 'mute'])->name('alerts.mute');
         Route::post('alerts/{alertRule}/toggle', [AlertsController::class, 'toggle'])->name('alerts.toggle');
+
+        /*
+         * Uptime checks (specs/uptime.md). `{uptimeCheck}` is an id bound
+         * through its project's team in `AppServiceProvider`, so another
+         * team's check is a 404; `create` sits before it for readability only.
+         */
+        Route::get('uptime', [UptimeController::class, 'index'])->name('uptime.index');
+        Route::get('uptime/create', [UptimeController::class, 'create'])->name('uptime.create');
+        Route::post('uptime', [UptimeController::class, 'store'])->name('uptime.store');
+        Route::get('uptime/{uptimeCheck}', [UptimeController::class, 'show'])->name('uptime.show');
+        Route::get('uptime/{uptimeCheck}/edit', [UptimeController::class, 'edit'])->name('uptime.edit');
+        Route::put('uptime/{uptimeCheck}', [UptimeController::class, 'update'])->name('uptime.update');
+        Route::delete('uptime/{uptimeCheck}', [UptimeController::class, 'destroy'])->name('uptime.destroy');
+        Route::post('uptime/{uptimeCheck}/toggle', [UptimeController::class, 'toggle'])->name('uptime.toggle');
+        Route::post('uptime/{uptimeCheck}/mute', [UptimeController::class, 'mute'])->name('uptime.mute');
 
         Route::get('metrics', [MetricsController::class, 'index'])->name('metrics.index');
         Route::get('metrics/hosts', [MetricsController::class, 'hosts'])->name('metrics.hosts');

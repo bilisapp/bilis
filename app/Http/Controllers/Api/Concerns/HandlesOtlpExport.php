@@ -10,6 +10,7 @@ use App\Services\Ingest\MappedSpans;
 use App\Services\Ingest\OtlpResponse;
 use App\Services\Ingest\Protobuf\MalformedProtobufException;
 use App\Services\Ingest\RequestBody;
+use App\Services\Uptime\ProbeResultFanOut;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -87,13 +88,13 @@ trait HandlesOtlpExport
             ], Response::HTTP_UNSUPPORTED_MEDIA_TYPE);
         }
 
-        $project = AuthenticateProjectApiKey::project($request);
+        $projectId = $this->authenticatedProjectId($request);
 
-        if ($project === null) {
+        if ($projectId === null) {
             return new JsonResponse(['message' => 'API key invalid.'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $mapped = $this->mapExport($this->decode($request, $protobuf), (string) $project->id);
+        $mapped = $this->mapExport($this->decode($request, $protobuf), $projectId);
         $signal = $this->signal();
 
         if ($mapped->rows !== []) {
@@ -125,6 +126,20 @@ trait HandlesOtlpExport
             $mapped->rejected,
             $mapped->errorMessage ?? $signal['rejectedMessage'],
         );
+    }
+
+    /**
+     * The project the rows are written for: the authenticated API key's, cast
+     * to the `String` column's type (SCHEMA.md R2). Null answers 401.
+     *
+     * Overridden only by the probe endpoint, whose rows name no project until
+     * {@see ProbeResultFanOut} looks one up per check.
+     */
+    protected function authenticatedProjectId(Request $request): ?string
+    {
+        $project = AuthenticateProjectApiKey::project($request);
+
+        return $project === null ? null : (string) $project->id;
     }
 
     /**

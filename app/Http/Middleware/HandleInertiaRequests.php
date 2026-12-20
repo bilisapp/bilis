@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Services\Alerting\AlertBadge;
 use App\Services\Issues\IssueBadge;
+use App\Services\Uptime\UptimeBadge;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Middleware;
@@ -86,6 +87,15 @@ class HandleInertiaRequests extends Middleware
                 'nav',
                 rescue: true,
             )->once(until: AlertBadge::CACHE_SECONDS),
+            /*
+             * The count beside "Uptime": checks down now. Same shape again,
+             * app database only.
+             */
+            'uptimeBadge' => Inertia::defer(
+                fn (): ?array => $user?->currentTeam ? app(UptimeBadge::class)->forTeam($user->currentTeam) : null,
+                'nav',
+                rescue: true,
+            )->once(until: UptimeBadge::CACHE_SECONDS),
         ];
     }
 }

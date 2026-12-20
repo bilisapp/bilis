@@ -35,6 +35,11 @@ import type {
     TraceHistogram,
     TracePanelResult,
     TraceSummary,
+    UptimeAgentCheck,
+    UptimeCheckRow,
+    UptimeDailyBar,
+    UptimeIncident,
+    UptimeResponseTimes,
 } from '@/types';
 
 export type Swatch = {
@@ -2401,6 +2406,7 @@ export const DEMO_NOTIFICATION_CHANNELS: NotificationChannelSummary[] = [
         name: '#alerts',
         enabled: true,
         issueEvents: true,
+        uptimeEvents: true,
         target: 'hooks.slack.com (URL hidden)',
         recipients: null,
         addresses: [],
@@ -2415,6 +2421,7 @@ export const DEMO_NOTIFICATION_CHANNELS: NotificationChannelSummary[] = [
         name: 'On-call inbox',
         enabled: true,
         issueEvents: false,
+        uptimeEvents: false,
         target: 'oncall@acme.dev, sre@acme.dev +1',
         recipients: null,
         addresses: ['oncall@acme.dev', 'sre@acme.dev', 'cto@acme.dev'],
@@ -2429,6 +2436,7 @@ export const DEMO_NOTIFICATION_CHANNELS: NotificationChannelSummary[] = [
         name: 'Incident bridge',
         enabled: false,
         issueEvents: false,
+        uptimeEvents: false,
         target: 'ops.acme.dev (URL hidden)',
         recipients: null,
         addresses: [],
@@ -2592,3 +2600,293 @@ export const DEMO_ALERT_COMPARE_PREVIEW: AlertPreviewResult = (() => {
         scaled: false,
     };
 })();
+
+/*
+ * Uptime: three checks from three probe regions. The clock is pinned so the
+ * bars and the chart never shift between visits.
+ */
+export const DEMO_UPTIME_NOW = Date.parse('2026-12-18T12:00:00Z');
+
+const uptimeMinutesAgo = (minutes: number) =>
+    new Date(DEMO_UPTIME_NOW - minutes * 60_000).toISOString();
+
+/** `days` daily bars ending today; `troubled` maps days-ago to uptime %. */
+export function demoUptimeDays(
+    days: number,
+    troubled: Record<number, number> = {},
+    watchedDays = days,
+): UptimeDailyBar[] {
+    return Array.from({ length: days }, (_, index) => {
+        const daysAgo = days - 1 - index;
+        const date = new Date(DEMO_UPTIME_NOW - daysAgo * 86_400_000)
+            .toISOString()
+            .slice(0, 10);
+
+        if (daysAgo >= watchedDays) {
+            return { date, uptime: null, downSeconds: 0 };
+        }
+
+        const uptime = troubled[daysAgo] ?? 100;
+
+        return {
+            date,
+            uptime,
+            downSeconds: Math.round(((100 - uptime) / 100) * 86_400),
+        };
+    });
+}
+
+export const DEMO_UPTIME_CHECKS: UptimeCheckRow[] = [
+    {
+        id: 41,
+        name: 'Checkout API',
+        url: 'https://api.acme.dev/health',
+        host: 'api.acme.dev',
+        method: 'GET',
+        interval: 60,
+        project: { id: 1, name: 'Storefront', slug: 'storefront' },
+        state: 'down',
+        stateChangedAt: uptimeMinutesAgo(7),
+        enabled: true,
+        pausedAt: null,
+        mutedUntil: null,
+        failingRegions: ['eu-west', 'us-east'],
+        lastCheckedAt: uptimeMinutesAgo(1),
+        lastResponseMs: null,
+        lastStatusCode: 503,
+        lastError: null,
+        tlsExpiresAt: uptimeMinutesAgo(-60 * 24 * 41),
+        tlsDaysLeft: 41,
+        createdAt: uptimeMinutesAgo(60 * 24 * 120),
+        uptime30d: 99.861,
+        daily: demoUptimeDays(30, { 0: 99.514, 9: 99.93, 22: 97.8 }),
+    },
+    {
+        id: 42,
+        name: 'Search',
+        url: 'https://search.acme.dev/api/ping?deep=1',
+        host: 'search.acme.dev',
+        method: 'POST',
+        interval: 60,
+        project: { id: 1, name: 'Storefront', slug: 'storefront' },
+        state: 'degraded',
+        stateChangedAt: uptimeMinutesAgo(3),
+        enabled: true,
+        pausedAt: null,
+        mutedUntil: uptimeMinutesAgo(-55),
+        failingRegions: ['ap-southeast'],
+        lastCheckedAt: uptimeMinutesAgo(1),
+        lastResponseMs: 1240,
+        lastStatusCode: 200,
+        lastError: null,
+        tlsExpiresAt: uptimeMinutesAgo(-60 * 24 * 9),
+        tlsDaysLeft: 9,
+        createdAt: uptimeMinutesAgo(60 * 24 * 60),
+        uptime30d: 99.982,
+        daily: demoUptimeDays(30, { 0: 99.982 }),
+    },
+    {
+        id: 43,
+        name: 'Marketing site',
+        url: 'https://acme.dev/',
+        host: 'acme.dev',
+        method: 'HEAD',
+        interval: 300,
+        project: { id: 2, name: 'Website', slug: 'website' },
+        state: 'up',
+        stateChangedAt: uptimeMinutesAgo(60 * 24 * 12),
+        enabled: true,
+        pausedAt: null,
+        mutedUntil: null,
+        failingRegions: [],
+        lastCheckedAt: uptimeMinutesAgo(2),
+        lastResponseMs: 182.4,
+        lastStatusCode: 200,
+        lastError: null,
+        tlsExpiresAt: uptimeMinutesAgo(-60 * 24 * 2),
+        tlsDaysLeft: 2,
+        createdAt: uptimeMinutesAgo(60 * 24 * 18),
+        uptime30d: 100,
+        daily: demoUptimeDays(30, {}, 18),
+    },
+    {
+        id: 44,
+        name: 'Legacy admin',
+        url: 'http://admin.acme.internal.dev/login',
+        host: 'admin.acme.internal.dev',
+        method: 'GET',
+        interval: 300,
+        project: { id: 2, name: 'Website', slug: 'website' },
+        state: 'unknown',
+        stateChangedAt: uptimeMinutesAgo(60 * 24 * 3),
+        enabled: false,
+        pausedAt: uptimeMinutesAgo(60 * 24 * 3),
+        mutedUntil: null,
+        failingRegions: [],
+        lastCheckedAt: uptimeMinutesAgo(60 * 24 * 3),
+        lastResponseMs: 96,
+        lastStatusCode: 200,
+        lastError: null,
+        tlsExpiresAt: null,
+        tlsDaysLeft: null,
+        createdAt: uptimeMinutesAgo(60 * 24 * 200),
+        uptime30d: 100,
+        // Paused three days ago: nobody watched since.
+        daily: demoUptimeDays(30).map((bar, index) =>
+            index >= 27 ? { ...bar, uptime: null, downSeconds: 0 } : bar,
+        ),
+    },
+];
+
+export const DEMO_UPTIME_DAILY_90: UptimeDailyBar[] = demoUptimeDays(90, {
+    0: 99.514,
+    9: 99.93,
+    22: 97.8,
+    47: 99.2,
+    61: 98.6,
+});
+
+export const DEMO_UPTIME_INCIDENTS: UptimeIncident[] = [
+    {
+        id: 902,
+        startedAt: uptimeMinutesAgo(7),
+        endedAt: null,
+        durationSeconds: 420,
+        cause: 'status',
+        regions: ['eu-west', 'us-east'],
+        statusCode: 503,
+        errorMessage: null,
+        logsHref: '#',
+    },
+    {
+        id: 871,
+        startedAt: uptimeMinutesAgo(60 * 24 * 9 + 40),
+        endedAt: uptimeMinutesAgo(60 * 24 * 9 + 39),
+        durationSeconds: 61,
+        cause: 'validation',
+        regions: ['eu-west', 'us-east', 'ap-southeast'],
+        statusCode: 200,
+        errorMessage: 'body does not contain "ok"',
+        logsHref: '#',
+    },
+    {
+        id: 803,
+        startedAt: uptimeMinutesAgo(60 * 24 * 22 + 200),
+        endedAt: uptimeMinutesAgo(60 * 24 * 22 + 168),
+        durationSeconds: 1900,
+        cause: 'transport',
+        regions: ['us-east', 'ap-southeast'],
+        statusCode: null,
+        errorMessage:
+            'dial tcp 203.0.113.17:443: i/o timeout (Client.Timeout exceeded while awaiting headers)',
+        logsHref: '#',
+    },
+];
+
+export const DEMO_UPTIME_RESPONSE_TIMES: UptimeResponseTimes = (() => {
+    const step = 900;
+    const end = Math.floor(DEMO_UPTIME_NOW / 1000 / step) * step;
+    const start = end - 95 * step;
+    const regions = [
+        { region: 'ap-southeast', base: 310, swing: 40 },
+        { region: 'eu-west', base: 92, swing: 18 },
+        { region: 'us-east', base: 168, swing: 26 },
+    ];
+    const failing = (region: string, index: number) =>
+        (index >= 94 && region !== 'ap-southeast') ||
+        (index === 40 && region === 'us-east');
+
+    return {
+        interval: step,
+        from: new Date(start * 1000).toISOString(),
+        to: new Date((end + step) * 1000).toISOString(),
+        regions: regions.map(({ region, base, swing }) => ({
+            region,
+            points: Array.from(
+                { length: 96 },
+                (_, index): [number, number | null] => [
+                    start + index * step,
+                    failing(region, index)
+                        ? null
+                        : Math.round(
+                              (base +
+                                  swing * Math.sin(index / 6) +
+                                  (index >= 60 && index <= 66
+                                      ? base * 0.8
+                                      : 0)) *
+                                  10,
+                          ) / 10,
+                ],
+            ),
+            failures: Array.from({ length: 96 }, (_, index) => index)
+                .filter((index) => failing(region, index))
+                .map((index) => start + index * step),
+        })),
+        latest: [
+            {
+                region: 'ap-southeast',
+                at: uptimeMinutesAgo(1),
+                up: true,
+                cause: '',
+                status: 200,
+                error: '',
+                ms: 318.2,
+            },
+            {
+                region: 'eu-west',
+                at: uptimeMinutesAgo(1),
+                up: false,
+                cause: 'status',
+                status: 503,
+                error: '',
+                ms: 41.7,
+            },
+            {
+                region: 'us-east',
+                at: uptimeMinutesAgo(1),
+                up: false,
+                cause: 'transport',
+                status: null,
+                error: 'connection refused',
+                ms: 0,
+            },
+        ],
+        unavailable: false,
+    };
+})();
+
+export const DEMO_AGENT_CHECKS: UptimeAgentCheck[] = [
+    {
+        projectId: '1',
+        projectName: 'Storefront',
+        host: 'web-01',
+        url: 'http://127.0.0.1:8080/health',
+        lastSeen: uptimeMinutesAgo(1),
+        ms: 4.2,
+        status: 200,
+        failing: false,
+        error: '',
+    },
+    {
+        projectId: '1',
+        projectName: 'Storefront',
+        host: 'worker-02',
+        url: 'http://localhost:9000/queue/health',
+        lastSeen: uptimeMinutesAgo(2),
+        ms: 12.8,
+        status: null,
+        failing: true,
+        error: 'dial tcp 127.0.0.1:9000: connect: connection refused',
+    },
+    {
+        projectId: '2',
+        projectName: 'Website',
+        host: 'cms-01',
+        url: 'https://localhost/admin/ping',
+        lastSeen: uptimeMinutesAgo(1),
+        ms: 38.5,
+        status: 502,
+        failing: true,
+        error: '',
+    },
+];

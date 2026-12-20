@@ -16,7 +16,14 @@ export type AlertRuleHealth = 'unknown' | 'ok' | 'err';
 export type NoDataState = 'inactive' | 'firing' | 'keep_last';
 
 export type AlertEventType =
-    'firing' | 'resolved' | 'issue_new' | 'issue_regressed' | 'rule_error';
+    | 'firing'
+    | 'resolved'
+    | 'issue_new'
+    | 'issue_regressed'
+    | 'rule_error'
+    | 'uptime_down'
+    | 'uptime_recovered'
+    | 'uptime_tls_expiring';
 
 export type NotificationChannelType = 'email' | 'slack' | 'webhook';
 
@@ -289,6 +296,7 @@ export type NotificationChannelSummary = {
     name: string;
     enabled: boolean;
     issueEvents: boolean;
+    uptimeEvents: boolean;
     /** What it delivers to, masked: a host, never a URL. */
     target: string;
     recipients: 'members' | null;

@@ -1,7 +1,23 @@
 # Uptime monitoring — Specification
 
-Status: agreed 2026-09-25; **revised 2026-11-16** after Alerting shipped (`specs/alerting.md`,
-`specs/alerting-defaults.md`). Steps 1–2 built; steps 3–6 to do.
+Status: agreed 2026-09-25; revised 2026-11-16 after Alerting shipped (`specs/alerting.md`,
+`specs/alerting-defaults.md`); **revised 2026-12-18: the probe is a purpose-built Go binary
+(`probe/`), not `otelcol-contrib`** — see *Why a Go probe*. Steps 1–6 built.
+
+## What changed on 2026-12-18
+
+- **The probe is `bilis-probe`, a stdlib-only Go daemon in `probe/`** (Docker image, static
+  binary, hardened systemd unit). It polls `GET /api/v1/probe/config` and **hot-reloads** its
+  targets — no collector restart per config change — schedules each target at a stable offset
+  inside its interval, bounds concurrency, refuses private addresses at dial time, and reports
+  OTLP/JSON metrics to `POST /api/v1/probe/metrics`.
+- **No URL fragment.** A result carries its target in an `uptime.target` attribute; nothing is
+  stripped from `http.url` or `error.message`.
+- **One point per run** (`httpcheck.duration`, with the verdict of the run in attributes) plus
+  `httpcheck.tls.cert_remaining` on HTTPS, instead of the receiver's status/error/validation sums.
+- `install.sh --probe` is dropped; `install.sh --check` (in-box agent checks) is unchanged.
+- The number of checks is **not metered**: no `uptime_checks` plan count (the product goal is
+  unlimited monitors); uptime rows stay out of the metric-points meter.
 
 ## What changed in the revision
 
@@ -70,29 +86,35 @@ project, in the same window.
 5. **One notification path.** Uptime events are `alert_events` rows, deduplicated and delivered by
    `AlertNotifier` like every other event. Nothing about uptime knows how to send an email.
 
-## Why the probe is the collector, not a custom Go binary
+## Why a Go probe (2026-12-18; supersedes "Why the probe is the collector")
 
-Considered again on 2026-11-16, because a purpose-built Go prober was proposed. Kept the collector:
+On 2026-11-16 the collector was kept. Revisited when the goal became **unlimited checks per
+customer**, Better Stack-style. What the collector does badly at that scale:
 
-- **The spike proves it is enough** for what is in scope: 5,000 targets per probe per minute on
-  1 vCPU / 2 GB. Every assertion we offer is the `http_check` receiver's own validation vocabulary,
-  and TLS expiry is built in.
-- **A Go binary only buys what is out of scope**: TCP/DNS/ICMP, browser checks, heartbeats, retries
-  inside the probe.
-- **It would be a second runtime** to build, sign, pin, release and update on every probe. The
-  collector already goes through the installer, its hash pins and `InstallScriptTest`.
+- **Every config change is a restart.** With many customers adding and editing checks, a probe
+  would restart about once a minute, dropping in-flight runs and resetting every receiver.
+  The Go probe diffs targets by key and only starts or stops what changed.
+- **Unbounded concurrency and burst.** `http_check` fires every target of a receiver at once;
+  the spike needed six staggered receivers as a workaround. The Go probe gives each target a
+  stable offset (`fnv64(key) % interval`) and a bounded worker pool.
+- **Five points per run, four of them zero**, plus a filter processor to drop them. The Go
+  probe writes one point per run carrying the run's own verdict, so the evaluator reads one
+  metric and the fan-out needs no URL-fragment trick.
+- **No SSRF guard.** Hosted probes fetch customer URLs; the Go probe refuses loopback,
+  private, link-local (metadata), CGNAT and multicast addresses at dial time, after DNS.
 
-Revisit only if non-HTTP checks move into scope, and look at contrib's other receivers before
-writing one.
+What it costs: a second runtime to build, sign and release (the collector already had pinned
+hashes and `InstallScriptTest`). It is standard library only, so its supply chain is the Go
+toolchain; releases are still to be pinned by hash the way the collector's are.
 
 ## Architecture
 
 ```
- Bilis (app DB: uptime_checks, uptime_incidents)    probe VPS × N regions (bilis-agent --probe)
- ┌───────────────────────────────┐  GET config (ETag, 60s timer)  ┌────────────────────────────┐
- │ /api/v1/probe/config          │ ─────────────────────────────▶ │ http_check (1m, 5m)        │
- │ /api/v1/probe/metrics         │ ◀───────── OTLP metrics ────── │ filter → resource(region)  │
- │   └ HandlesOtlpExport +       │                                │ → batch → otlp_http        │
+ Bilis (app DB: uptime_checks, uptime_incidents)    probe × N regions (bilis-probe, probe/)
+ ┌───────────────────────────────┐  GET config (ETag, 60s poll)   ┌────────────────────────────┐
+ │ /api/v1/probe/config          │ ─────────────────────────────▶ │ hot-reloaded targets       │
+ │ /api/v1/probe/metrics         │ ◀──── OTLP/JSON metrics ────── │ scheduler + worker pool    │
+ │   └ HandlesOtlpExport +       │                                │ → batch (10 s) → gzip POST │
  │     OtlpMetricsMapper + fanout│                                └────────────────────────────┘
  │ uptime:evaluate (1/min)       │ → UptimeStateMachine → uptime_incidents
  │                               │ → alert_events (uptime_down / uptime_recovered / uptime_tls)
@@ -117,8 +139,11 @@ writing one.
 | `state`, `state_changed_at` | `up` / `degraded` / `down` / `unknown` |
 | `tls_expires_at` | Nullable; from the latest `httpcheck.tls.cert_remaining` |
 
-`target_key` is a hash of the normalised request definition: method, URL, headers, body,
-validations and interval. Two identical checks in one project are refused, so a target maps to at
+`target_key` is an **HMAC** (keyed from `APP_KEY`) of the normalised request definition: method,
+URL, headers, body, validations, interval and follow-redirects. Keyed, because the key is stored on
+every result row and sent to probes, and a plain hash over a header value would let a weak secret
+be guessed offline. `updated_at` moves only when the check's settings do — verdict writes skip it —
+because the probe config's version is read from it. Two identical checks in one project are refused, so a target maps to at
 most one check per project.
 
 ### Probe config — `GET /api/v1/probe/config`
@@ -126,22 +151,25 @@ most one check per project.
 - Authenticated by a **probe token** (config `uptime.probes`, one per probe; sha256 stored), never a
   project key. The token names the probe's region and shard.
 - Returns the probe's **unique targets** (`crc32(target_key) % shards == shard`) of **enabled** checks,
-  plus the canaries, as a ready-to-use collector config fragment. `ETag` = hash of the body; `304`
-  when unchanged.
-- Each endpoint is published as `url#bilis=<target_key>`. A fragment is never sent on the wire; it
-  survives into the `http.url` attribute so a result maps back to its target exactly.
-- Targets are spread over `http_check/0..5` receiver instances with staggered `initial_delay`, so a
-  probe does not hit every target in the same instant (spike: concurrency is unbounded).
+  plus the canaries. **The usual poll costs one aggregate query:** `ProbeTargets::version()`
+  fingerprints `(count, enabled, max(id), max(updated_at))` with the probe's settings and the
+  canaries into the `ETag`, and a matching `If-None-Match` is answered `304` without loading or
+  decrypting a check. For 5 s after the newest edit the version is not trusted (`updated_at` has
+  one-second resolution): the document is built and tagged by its content instead.
+- Each target is `{key, url, method, headers, body, interval, timeout, follow_redirects, canary,
+  validations}` (`ProbeTargets`). A result names its target in the `uptime.target` attribute.
+- Canaries are targets with `canary: true` and a `canary-` key prefix.
 
 ### Probe ingest — `POST /api/v1/probe/metrics`
 
 A fourth OTLP controller on `Api\Concerns\HandlesOtlpExport` + `OtlpMetricsMapper` (JSON, protobuf,
 gzip, 503 + `Retry-After`, partialSuccess — all inherited). The one new step is **fan-out**:
 
-- Each data point's `target_key` (from the `http.url` fragment) is looked up, and the row is written
-  once per subscribing check.
-- The fragment is stripped from `http.url` and `error.message`.
-- The row is stamped with `uptime.check_id` and `probe.region`.
+- Each data point's `uptime.target` is looked up, and the row is written once per subscribing
+  check (`ProbeResultFanOut`).
+- The row is stamped with `uptime.check_id`, `probe.region`, `probe.name` and `service.name =
+  uptime` — from the token and the lookup, never from the payload.
+- A canary's result is recorded in the cache (`ProbeStatus`) and never stored as a row.
 - Unknown target → rejected point, counted in `partialSuccess`, never a 400.
 
 **Invariant exception (approved 2026-09-25):** on this endpoint `ProjectId` comes from Bilis's own
@@ -151,24 +179,25 @@ ProjectId invariant gains this one named exception when step 3 ships.
 
 ### Volume control
 
-`httpcheck.status` emits one point per status class (five per run, four always `0`). The probe's
-`filter` processor drops the zeros, leaving ≈ 2 points per run (status + duration; `httpcheck.error`
-only on failure). A 1-minute check from 3 regions ≈ 8.6k rows/day.
+One `httpcheck.duration` gauge point per run — attributes `uptime.target`, `http.url`,
+`http.method`, `http.status_code` (absent on a transport failure), `uptime.result` (`up`/`down`),
+and on failure `uptime.cause`, `error.message`, `validation.type` — plus one
+`httpcheck.tls.cert_remaining` point on HTTPS. A 1-minute check from 3 regions ≈ 4.3k rows/day
+(8.6k over HTTPS).
 
 Rows with `service.name = uptime` are excluded from the Free-plan metric-points meter, for in-box
-checks too. The plan unit for uptime is a soft **uptime checks** count in `config/plans.php` /
-`PlanLimits`, shown and warned about like the others and never enforced.
+checks too. Checks are not counted against any plan number.
 
 ### Config sync on the probe
 
-`bilis-agent sync` runs on a systemd timer every 60 s:
+The probe polls every `poll_interval` (60 s, ±10 % jitter):
 
-- A conditional GET with the stored ETag.
-- On change: `otelcol-contrib validate` the candidate, swap it in atomically, restart.
-- Bilis unreachable or config invalid: keep running the last good config.
-- Restarts reset cumulative sums; R15 reset handling covers it.
+- A conditional GET with the stored ETag; `304` changes nothing.
+- On change: diff by key — start new targets, stop removed ones, keep the rest on schedule.
+- Bilis unreachable, 5xx or 401: keep running the last good config.
 
-Scaling out = raise the region's shard count and add a VPS.
+Scaling out = raise the region's shard count (`uptime:probe-token … --shard --shards`) and add a
+probe. Planning figure is still the spike's ≤ 5,000 targets per probe per minute on 1 vCPU.
 
 **Self-hosted Bilis** runs its own probes, or none. `uptime.min_regions` (default 2) is the quorum.
 With one region configured it is 1, and the UI labels every verdict "single region".
@@ -177,34 +206,52 @@ With one region configured it is 1, and the UI labels every verdict "single regi
 
 Scheduled every minute, `withoutOverlapping()`, `onOneServer`.
 
-**The read.** One read per tick, `MetricQuery::uptimeRuns($from, $to)`, so the SQL stays in the
-query service and inherits R14 and parameter binding:
+**The read.** `MetricQuery::uptimeRuns($projectIds, $from, $to)`, so the SQL stays in the query
+service and inherits R14 and parameter binding. The fleet is read in **batches of whole projects**
+packed by check count (`uptime.checks_per_read`; by default half the read's 200,000-row limit
+divided by the regions), so the number of checks is unbounded and no read can be cut short. A read
+that fills the row limit is refused as unreadable — a cut answer would make checks look silent —
+and a batch ClickHouse cannot answer keeps its own checks' state while the rest are judged. Each
+read is:
 
-- the last 5 minutes of `service.name = uptime` rows that carry `uptime.check_id`;
-- grouped by check, region and run timestamp.
+- `2 × max interval + 150 s` of `service.name = uptime` rows that carry `uptime.check_id`;
+- aggregated in ClickHouse to the newest three runs per `(check, region)`, so the rows returned
+  grow with checks × regions, not with the window.
 
 **The verdict.** A **pure** `UptimeStateMachine`, unit-tested without ClickHouse:
 
-- A region's run **fails** on a transport error, a non-2xx/3xx status, or a failed validation. A run
-  **passes** iff a 2xx/3xx status point exists at that timestamp and no `validation.failed > 0`
-  shares it (spike).
+- A region's run **fails** on a transport error, a non-2xx/3xx status, or a failed validation — the
+  probe writes the verdict as `uptime.result`.
 - **Canary gate:** each probe also checks Bilis itself and two neutral URLs. If a region's canaries
   failed in a minute, its votes for that minute are discarded.
-- **Silence:** a region with no data for a check abstains; it does not vote "down".
+- **Silence:** a region whose latest run is older than one interval + 150 s abstains; it does not
+  vote "down".
 - **down** = at least `min_regions` voting regions fail on 2 consecutive runs. **degraded** =
-  exactly one region fails. **up** otherwise. Too few voting regions → `unknown`, which is never
-  flipped to down.
-- A paused check is not evaluated, and its state becomes `unknown`.
+  any voting region's latest run failed, short of down. **up** otherwise. Too few voting regions →
+  `unknown`, which is never flipped to down. An incident stays open through degraded/unknown
+  and closes only on `up`.
+- **Canary gate:** a region's votes in a minute are discarded when most of its canaries failed
+  in that minute (`ProbeStatus`, cache, 30 min).
+- A paused check is not evaluated, and its state becomes `unknown`; pausing closes an open incident.
 
 **Detection time.** About 2–3 minutes for a 60 s check: two runs, plus the ingest flush, plus the
 tick. It is not 30 seconds, and the docs say so.
+
+**Watching the watcher.** Every tick writes `UptimeHeartbeat` (when, checks judged, checks
+unread). `GET /health/uptime` (no auth, counts only) answers 503 `missing`/`stale` when the
+evaluator has not ticked for three minutes and 503 `blind` when fewer regions are reporting than
+the quorum — the two ways every check can sit on a stale "up". It also counts silent probes and
+regions whose shards leave targets unchecked (`UptimeProbes::coverageProblems()`, also warned by
+`uptime:evaluate`). The canary gate's counters are atomic cache increments, never read-modify-write.
 
 ### Incidents
 
 - `uptime_incidents` columns: `check_id`, `started_at`, `ended_at`, `cause`, `regions` (JSON),
   `status_code`, `error_message`.
 - `cause` is one of `transport`, `status`, `validation`.
-- Opened on a transition to `down`, closed on the transition back to `up`. A `degraded` spell is
+- Opened on a transition to `down`, closed on the transition back to `up`. `started_at` is the
+  **earliest failed run** of the regions that made the verdict (`UptimeVerdict::failingSince`),
+  not the tick two runs later — never before the check was created or its last incident ended. A `degraded` spell is
   recorded on the check and shown on the page, but it is not an incident.
 - **Uptime %** for any period = 1 − (incident time overlapping the period) / (the part of the
   period the check existed and was not paused). Computed from this table, so 90 days works
@@ -220,8 +267,9 @@ double-count. It rides the same tables as issue events instead:
 - **New `AlertEventType` cases:**
   - `uptime_down`, dedupe key `uptime:{check}:{incident}:down`;
   - `uptime_recovered`, dedupe key `uptime:{check}:{incident}:recovered`;
-  - `uptime_tls_expiring`, dedupe key `uptime:{check}:tls:{expiresAtUnix}:{threshold}`, at 14 and
-    3 days.
+  - `uptime_tls_expiring`, dedupe key `uptime:{check}:tls:{expiry date}:{threshold}`, at 14 and
+    3 days — only the smallest threshold crossed. The date, not the unix time: the expiry is
+    derived from the run time plus the remaining seconds and moves by a second between runs.
 - Written with `insertOrIgnore` inside the evaluator's transaction. Only newly inserted events reach
   `AlertNotifier` after commit, so they are notified exactly once (alerting invariant).
 - `alert_rule_id` is null. The event carries `uptime_check_id`.
@@ -270,39 +318,19 @@ shared deferred `nav` group, via `App\Services\Uptime\UptimeBadge`.
 
 ## Build order
 
-1. ✅ **Spike** — results below.
-2. ✅ `install.sh --check` / `--no-checks` (config validated by the 0.159.0 binary, shellcheck clean,
-   mapper stores every shape with 0 rejected). ⏳ Real-systemd-box run still owed.
-3. **Probe plumbing.**
-   - `uptime_checks` with model and factory;
-   - the probe token config;
-   - `GET /api/v1/probe/config` and `POST /api/v1/probe/metrics` with fan-out;
-   - probe mode in `install.sh` (`--probe`, `bilis-agent sync` timer, staggered receivers);
-   - the meter exclusion for `service.name = uptime`.
-   - **Tests:** fan-out writes one row per check and strips the fragment; an unknown target is
-     rejected, never a 400; the probe token is never a project key. Then a live round trip.
-4. **Evaluator and incidents.**
-   - `MetricQuery::uptimeRuns()` (live SQL test);
-   - pure `UptimeStateMachine` (canary gate, silence, quorum, single region, pause);
-   - `uptime_incidents`;
-   - `uptime:evaluate` in the scheduler.
-5. **Notifications.**
-   - `AlertEventType` cases;
-   - the `notification_channels.uptime_events` migration and data migration;
-   - provisioner flag;
-   - `AlertMessage` and webhook payload;
-   - mute;
-   - docs in `resources/docs/reference/alerting.md`.
-6. **Uptime pages.**
-   - index, show and editor;
-   - badge;
-   - Agent checks;
-   - styleguide entries;
-   - `resources/docs` page;
-   - the soft `uptime_checks` plan count.
+1. ✅ **Spike** — results below (for the collector; kept for the record).
+2. ✅ `install.sh --check` / `--no-checks`. ⏳ Real-systemd-box run still owed.
+3. ✅ **Probe plumbing** — `uptime_checks`, probe tokens (`uptime:probe-token`), both probe
+   endpoints with fan-out, the Go probe (`probe/`), the meter exclusion.
+4. ✅ **Evaluator and incidents** — `MetricQuery::uptimeRuns()` (live test), `UptimeStateMachine`,
+   `uptime_incidents`, `uptime:evaluate` every minute.
+5. ✅ **Notifications** — `AlertEventType` cases, `notification_channels.uptime_events` + data
+   migration, provisioner flag, `AlertMessage`/webhook `data.uptime`, mute, docs.
+6. ✅ **Uptime pages** — index, show, editor, badge, Agent checks, styleguide, docs page
+   (`reference/uptime.md`).
 
-After each step: CLAUDE.md architecture row, `.ai/rules/uptime.md` (record-rule), and
-`specs/alerting.md` "Later" line updated.
+Still owed: release pipeline for `bilis-probe` (pinned hashes), the hosted probe VPSes, and a
+real multi-region soak.
 
 ## Decisions to confirm
 
@@ -315,7 +343,13 @@ After each step: CLAUDE.md architecture row, `.ai/rules/uptime.md` (record-rule)
 4. **Probe regions for the hosted service:** how many, and where (proposal: 3 — EU-West on the OVH
    box's provider, US-East, AP-Southeast — on small VPSes).
 
+Built as proposed for 1–3: editor on the Uptime page with a project select; incidents and
+notifications only on `down`; TLS thresholds fixed at 14 and 3 days.
+
 ## Spike results (2026-09-25, `otel/opentelemetry-collector-contrib:0.159.0` in Docker, debug exporter)
+
+Historical: these measured the collector probe that the Go probe replaced. They still describe
+what an in-box agent check (`install.sh --check`) emits.
 
 - [x] **Name:** `http_check` — no deprecation warning in 0.159.0.
 - [x] **Fragment:** `#bilis=<key>` survives verbatim into `http.url` **and inside `error.message`**

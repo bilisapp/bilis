@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\LogIngestController;
 use App\Http\Controllers\Api\OtlpLogController;
 use App\Http\Controllers\Api\OtlpMetricController;
 use App\Http\Controllers\Api\OtlpTraceController;
+use App\Http\Controllers\Api\ProbeConfigController;
+use App\Http\Controllers\Api\ProbeMetricController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['project.api-key', 'throttle:ingest'])->prefix('v1')->group(function () {
@@ -21,6 +23,18 @@ Route::middleware(['project.api-key', 'throttle:ingest'])->prefix('v1')->group(f
      */
     Route::post('traces', [OtlpTraceController::class, 'store'])->name('api.v1.traces.store');
     Route::post('metrics', [OtlpMetricController::class, 'store'])->name('api.v1.metrics.store');
+});
+
+/*
+ * Uptime probes (`probe/`, specs/uptime.md). Authenticated by a probe token
+ * from `uptime.probes`, never a project key, and outside the per-key ingest
+ * throttle: a probe is ours, and its volume is the sum of every customer's
+ * checks. The results endpoint is the one place a row's ProjectId comes from
+ * the app database (the check its target belongs to) rather than from a key.
+ */
+Route::middleware('probe.token')->prefix('v1/probe')->group(function () {
+    Route::get('config', ProbeConfigController::class)->name('api.v1.probe.config');
+    Route::post('metrics', [ProbeMetricController::class, 'store'])->name('api.v1.probe.metrics');
 });
 
 /*

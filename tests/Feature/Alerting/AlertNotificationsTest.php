@@ -398,6 +398,7 @@ describe('webhook', function () {
                 'window' => ['from' => '2026-11-08T11:54:00Z', 'to' => '2026-11-08T11:59:00Z'],
                 'error' => null,
                 'issue' => null,
+                'uptime' => null,
                 'reading' => [
                     'events' => null,
                     'baseline' => null,

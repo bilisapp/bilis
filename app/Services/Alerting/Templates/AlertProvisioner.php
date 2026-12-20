@@ -186,6 +186,7 @@ final class AlertProvisioner
                 'config' => NotificationChannelConfig::prepare(NotificationChannelType::Email, ['recipients' => 'members']),
                 'enabled' => true,
                 'issue_events' => true,
+                'uptime_events' => true,
             ]);
 
             return true;

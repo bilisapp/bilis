@@ -147,6 +147,7 @@ it('creates the Team email channel once, and never again after it is deleted', f
         ->and($channel->type)->toBe(NotificationChannelType::Email)
         ->and($channel->config)->toBe(['recipients' => 'members'])
         ->and($channel->issue_events)->toBeTrue()
+        ->and($channel->uptime_events)->toBeTrue()
         ->and($channel->enabled)->toBeTrue()
         ->and($team->fresh()->alerting_provisioned_at)->not->toBeNull();
 

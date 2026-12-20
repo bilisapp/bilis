@@ -102,6 +102,18 @@ class MetricQuery
      */
     private const HOST_LIMIT = 200;
 
+    /**
+     * Runs kept per check and region by {@see uptimeRuns()}: two decide
+     * `down`, the third is slack for a duplicated run.
+     */
+    public const UPTIME_RUNS_PER_REGION = 3;
+
+    /**
+     * The most `(check, region)` rows one {@see uptimeRuns()} read returns. A
+     * read that fills it is refused, so callers batch well below it.
+     */
+    public const UPTIME_RUNS_ROW_LIMIT = 200_000;
+
     public function __construct(
         private readonly ClickHouseClient $client,
         private readonly CacheRepository $cache,
@@ -731,6 +743,272 @@ class MetricQuery
     public static function attribute(string $param): string
     {
         return "if(mapContains(Attributes, {{$param}:String}), Attributes[{{$param}:String}], ResourceAttributes[{{$param}:String}])";
+    }
+
+    /**
+     * The latest probe runs of every uptime check, per check and region —
+     * what `uptime:evaluate` judges (specs/uptime.md, "Evaluator").
+     *
+     * One read per tick over `[from, to)`, aggregated in ClickHouse to the
+     * newest {@see UPTIME_RUNS_PER_REGION} runs of each `(check, region)`, so
+     * the rows returned grow with checks × regions, not with the window. Only
+     * probe rows count: `ServiceName = 'uptime'` and a non-empty
+     * `uptime.check_id`, which ingest stamps and an in-box agent never sends.
+     * Each run is an `Array(String)` `[time, result, cause, status, error, ms]`.
+     *
+     * @param  list<string>  $projectIds
+     * @return list<array{checkId: int, region: string, runs: list<array{at: int, up: bool, cause: string, status: int|null, error: string, ms: float}>, tlsRemaining: float|null}>|null null when ClickHouse is overloaded, or the answer may have been cut at the row limit
+     */
+    public function uptimeRuns(array $projectIds, Carbon $from, Carbon $to): ?array
+    {
+        if ($projectIds === []) {
+            return [];
+        }
+
+        $rows = $this->select(
+            "SELECT
+                Attributes['uptime.check_id'] AS CheckId,
+                ResourceAttributes['probe.region'] AS Region,
+                arraySlice(
+                    arrayReverseSort(r -> toUInt32OrZero(r[1]), groupArrayIf(
+                        [toString(toUnixTimestamp(TimeUnix)), Attributes['uptime.result'], Attributes['uptime.cause'],
+                         Attributes['http.status_code'], Attributes['error.message'], toString(Value)],
+                        MetricName = {durationMetric:String}
+                    )),
+                    1, {runsPerRegion:UInt32}
+                ) AS Runs,
+                countIf(MetricName = {tlsMetric:String}) AS TlsPoints,
+                argMaxIf(Value, TimeUnix, MetricName = {tlsMetric:String}) AS TlsRemaining
+            FROM ".self::TABLES['gauge']."
+            WHERE ProjectId IN {projectIds:Array(String)}
+              AND MetricName IN ({durationMetric:String}, {tlsMetric:String})
+              AND ServiceName = {service:String}
+              AND TimeUnix >= {from:DateTime('UTC')} AND TimeUnix < {to:DateTime('UTC')}
+              AND Attributes['uptime.check_id'] != ''
+            GROUP BY CheckId, Region
+            LIMIT {limit:UInt32}",
+            [
+                'projectIds' => self::arrayParameter($projectIds),
+                'durationMetric' => 'httpcheck.duration',
+                'tlsMetric' => 'httpcheck.tls.cert_remaining',
+                'service' => 'uptime',
+                'from' => self::formatTime($from),
+                'to' => self::formatTime($to),
+                'runsPerRegion' => self::UPTIME_RUNS_PER_REGION,
+                'limit' => self::UPTIME_RUNS_ROW_LIMIT,
+            ],
+        );
+
+        // A full page may be a cut one, and a check cut off would read as
+        // silent: refuse the answer instead. The evaluator sizes its batches
+        // so this never happens ({@see UPTIME_RUNS_ROW_LIMIT}).
+        if ($rows === null || count($rows) >= self::UPTIME_RUNS_ROW_LIMIT) {
+            return null;
+        }
+
+        return array_map(function (array $row): array {
+            $runs = [];
+
+            foreach (is_array($row['Runs'] ?? null) ? $row['Runs'] : [] as $run) {
+                if (! is_array($run) || count($run) < 6) {
+                    continue;
+                }
+
+                $runs[] = [
+                    'at' => (int) $run[0],
+                    'up' => $run[1] === 'up',
+                    'cause' => (string) $run[2],
+                    'status' => is_numeric($run[3]) ? (int) $run[3] : null,
+                    'error' => (string) $run[4],
+                    'ms' => (float) $run[5],
+                ];
+            }
+
+            return [
+                'checkId' => (int) ($row['CheckId'] ?? 0),
+                'region' => (string) ($row['Region'] ?? ''),
+                'runs' => $runs,
+                'tlsRemaining' => (int) ($row['TlsPoints'] ?? 0) > 0 && is_numeric($row['TlsRemaining'] ?? null) ? (float) $row['TlsRemaining'] : null,
+            ];
+        }, $rows);
+    }
+
+    /**
+     * One uptime check's response time per region, bucketed for a chart, and
+     * each region's latest run.
+     *
+     * @param  list<string>  $projectIds  the check's project, already team-scoped
+     * @return array{interval: int, regions: array<string, array{points: list<array{0: int, 1: float|null}>, failures: list<int>}>, latest: array<string, array{at: int, up: bool, cause: string, status: int|null, error: string, ms: float}>, unavailable: bool}
+     */
+    public function uptimeResponseTimes(array $projectIds, int $checkId, Carbon $from, Carbon $to): array
+    {
+        $interval = max(self::MIN_INTERVAL_SECONDS, TimeBuckets::interval($from, $to, self::TARGET_BUCKETS));
+        $empty = ['interval' => $interval, 'regions' => [], 'latest' => [], 'unavailable' => false];
+
+        if ($projectIds === []) {
+            return $empty;
+        }
+
+        $params = [
+            'projectIds' => self::arrayParameter($projectIds),
+            'metric' => 'httpcheck.duration',
+            'service' => 'uptime',
+            'checkId' => (string) $checkId,
+            'from' => self::formatTime($from),
+            'to' => self::formatTime($to),
+            'interval' => $interval,
+        ];
+
+        $where = "ProjectId IN {projectIds:Array(String)}
+              AND MetricName = {metric:String}
+              AND ServiceName = {service:String}
+              AND TimeUnix >= {from:DateTime('UTC')} AND TimeUnix <= {to:DateTime('UTC')}
+              AND Attributes['uptime.check_id'] = {checkId:String}";
+
+        $buckets = $this->select(
+            "SELECT ResourceAttributes['probe.region'] AS Region,
+                toUnixTimestamp(toStartOfInterval(TimeUnix, toIntervalSecond({interval:UInt32}))) AS Bucket,
+                avgIf(Value, Attributes['uptime.result'] = 'up') AS Ms,
+                countIf(Attributes['uptime.result'] != 'up') AS Failures
+            FROM ".self::TABLES['gauge']."
+            WHERE {$where}
+            GROUP BY Region, Bucket
+            ORDER BY Region, Bucket",
+            $params,
+        );
+
+        $latest = $this->select(
+            "SELECT ResourceAttributes['probe.region'] AS Region,
+                toUnixTimestamp(max(TimeUnix)) AS At,
+                argMax(Attributes['uptime.result'], TimeUnix) AS Result,
+                argMax(Attributes['uptime.cause'], TimeUnix) AS Cause,
+                argMax(Attributes['http.status_code'], TimeUnix) AS Status,
+                argMax(Attributes['error.message'], TimeUnix) AS Error,
+                argMax(Value, TimeUnix) AS Ms
+            FROM ".self::TABLES['gauge']."
+            WHERE {$where}
+            GROUP BY Region
+            ORDER BY Region",
+            $params,
+        );
+
+        if ($buckets === null || $latest === null) {
+            return [...$empty, 'unavailable' => true];
+        }
+
+        $regions = [];
+
+        foreach ($buckets as $row) {
+            $region = (string) ($row['Region'] ?? '');
+            $regions[$region] ??= ['points' => [], 'failures' => []];
+            $ms = $row['Ms'] ?? null;
+            $regions[$region]['points'][] = [(int) ($row['Bucket'] ?? 0), is_numeric($ms) && is_finite((float) $ms) ? round((float) $ms, 1) : null];
+
+            if ((int) ($row['Failures'] ?? 0) > 0) {
+                $regions[$region]['failures'][] = (int) ($row['Bucket'] ?? 0);
+            }
+        }
+
+        $latestByRegion = [];
+
+        foreach ($latest as $row) {
+            $latestByRegion[(string) ($row['Region'] ?? '')] = [
+                'at' => (int) ($row['At'] ?? 0),
+                'up' => ($row['Result'] ?? null) === 'up',
+                'cause' => (string) ($row['Cause'] ?? ''),
+                'status' => is_numeric($row['Status'] ?? null) ? (int) $row['Status'] : null,
+                'error' => (string) ($row['Error'] ?? ''),
+                'ms' => round((float) ($row['Ms'] ?? 0), 1),
+            ];
+        }
+
+        return ['interval' => $interval, 'regions' => $regions, 'latest' => $latestByRegion, 'unavailable' => false];
+    }
+
+    /**
+     * The in-box checks a team's own agents run (`install.sh --check`): one
+     * row per host and URL with its latest result. They carry no
+     * `uptime.check_id`, so the evaluator never judges them; the Uptime page
+     * lists them read-only.
+     *
+     * The agent's `http_check` receiver writes a duration gauge on every run,
+     * a status sum (value 1 on the class it got) when there was an answer, and
+     * an error sum when there was none.
+     *
+     * @param  list<string>  $projectIds
+     * @return array{checks: list<array{projectId: string, host: string, url: string, lastSeen: int, ms: float|null, status: int|null, failing: bool, error: string}>, unavailable: bool}
+     */
+    public function uptimeAgentChecks(array $projectIds, Carbon $from, Carbon $to): array
+    {
+        if ($projectIds === []) {
+            return ['checks' => [], 'unavailable' => false];
+        }
+
+        $params = [
+            'projectIds' => self::arrayParameter($projectIds),
+            'service' => 'uptime',
+            'from' => self::formatTime($from),
+            'to' => self::formatTime($to),
+            'limit' => self::HOST_LIMIT,
+        ];
+
+        $window = "ProjectId IN {projectIds:Array(String)} AND ServiceName = {service:String}
+              AND TimeUnix >= {from:DateTime('UTC')} AND TimeUnix <= {to:DateTime('UTC')}
+              AND Attributes['uptime.check_id'] = ''";
+
+        $rows = $this->select(
+            "SELECT ProjectId, Host, Url,
+                max(At) AS LastSeen,
+                argMaxIf(Latest, At, Kind = 'duration') AS Ms,
+                maxIf(At, Kind = 'status') AS StatusAt,
+                argMaxIf(Code, At, Kind = 'status') AS Status,
+                maxIf(At, Kind = 'error') AS ErrorAt,
+                argMaxIf(Message, At, Kind = 'error') AS Error
+            FROM (
+                SELECT ProjectId, ResourceAttributes['host.name'] AS Host, Attributes['http.url'] AS Url, 'duration' AS Kind,
+                    toUnixTimestamp(max(TimeUnix)) AS At, argMax(Value, TimeUnix) AS Latest, '' AS Code, '' AS Message
+                FROM ".self::TABLES['gauge']."
+                WHERE {$window} AND MetricName = 'httpcheck.duration'
+                GROUP BY ProjectId, Host, Url
+                UNION ALL
+                SELECT ProjectId, ResourceAttributes['host.name'] AS Host, Attributes['http.url'] AS Url, 'status' AS Kind,
+                    toUnixTimestamp(max(TimeUnix)) AS At, 0 AS Latest, argMax(Attributes['http.status_code'], TimeUnix) AS Code, '' AS Message
+                FROM ".self::TABLES['sum']."
+                WHERE {$window} AND MetricName = 'httpcheck.status' AND Value > 0
+                GROUP BY ProjectId, Host, Url
+                UNION ALL
+                SELECT ProjectId, ResourceAttributes['host.name'] AS Host, Attributes['http.url'] AS Url, 'error' AS Kind,
+                    toUnixTimestamp(max(TimeUnix)) AS At, 0 AS Latest, '' AS Code, argMax(Attributes['error.message'], TimeUnix) AS Message
+                FROM ".self::TABLES['sum']."
+                WHERE {$window} AND MetricName = 'httpcheck.error' AND Value > 0
+                GROUP BY ProjectId, Host, Url
+            )
+            GROUP BY ProjectId, Host, Url
+            ORDER BY Host, Url
+            LIMIT {limit:UInt32}",
+            $params,
+        );
+
+        if ($rows === null) {
+            return ['checks' => [], 'unavailable' => true];
+        }
+
+        return ['checks' => array_map(function (array $row): array {
+            $statusAt = (int) ($row['StatusAt'] ?? 0);
+            $errorAt = (int) ($row['ErrorAt'] ?? 0);
+            $status = is_numeric($row['Status'] ?? null) ? (int) $row['Status'] : null;
+
+            return [
+                'projectId' => (string) ($row['ProjectId'] ?? ''),
+                'host' => (string) ($row['Host'] ?? ''),
+                'url' => (string) ($row['Url'] ?? ''),
+                'lastSeen' => (int) ($row['LastSeen'] ?? 0),
+                'ms' => is_numeric($row['Ms'] ?? null) ? round((float) $row['Ms'], 1) : null,
+                'status' => $statusAt >= $errorAt ? $status : null,
+                'failing' => $errorAt > $statusAt || ($status !== null && $status >= 400),
+                'error' => $errorAt > $statusAt ? (string) ($row['Error'] ?? '') : '',
+            ];
+        }, $rows), 'unavailable' => false];
     }
 
     /**

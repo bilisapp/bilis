@@ -19,7 +19,9 @@ import type { AlertEventSummary } from '@/types';
  *
  * Only firing takes a hue — the severity-error dot — because it is the one
  * event that meant something broke. Resolved is the same dot hollowed, a
- * rule error is ink, and issue events are neutral: the history reads as a
+ * rule error is ink, and issue events are neutral. Uptime events borrow the
+ * same marks — down is the red dot, recovered the hollow one, an expiring
+ * certificate the warn dot — and name their check. The history reads as a
  * column of red marks where the trouble was. The time is the evaluated
  * instant, in the reader's zone with UTC on hover, and "Explore" opens the
  * window the rule read.
@@ -86,9 +88,14 @@ const isRuleEvent = computed(() =>
                 :class="
                     cn(
                         'size-2 shrink-0 rounded-full',
-                        event.type === 'firing' && 'bg-severity-error',
-                        event.type === 'resolved' &&
+                        (event.type === 'firing' ||
+                            event.type === 'uptime_down') &&
+                            'bg-severity-error',
+                        (event.type === 'resolved' ||
+                            event.type === 'uptime_recovered') &&
                             'ring-1 ring-severity-error ring-inset',
+                        event.type === 'uptime_tls_expiring' &&
+                            'bg-severity-warn',
                         event.type === 'rule_error' && 'bg-foreground',
                         (event.type === 'issue_new' ||
                             event.type === 'issue_regressed') &&
@@ -112,7 +119,12 @@ const isRuleEvent = computed(() =>
                     >{{ event.ruleName }}</Link
                 >
                 <span v-else class="truncate text-sm text-muted-foreground">{{
-                    event.ruleName ?? (isRuleEvent ? 'Deleted rule' : 'Issue')
+                    event.ruleName ??
+                    (isRuleEvent
+                        ? 'Deleted rule'
+                        : event.type.startsWith('uptime_')
+                          ? 'Uptime check'
+                          : 'Issue')
                 }}</span>
                 <span
                     v-if="Object.keys(event.labels).length"
