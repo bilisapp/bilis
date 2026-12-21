@@ -2658,8 +2658,8 @@ export const DEMO_UPTIME_CHECKS: UptimeCheckRow[] = [
         tlsExpiresAt: uptimeMinutesAgo(-60 * 24 * 41),
         tlsDaysLeft: 41,
         createdAt: uptimeMinutesAgo(60 * 24 * 120),
-        uptime30d: 99.861,
-        daily: demoUptimeDays(30, { 0: 99.514, 9: 99.93, 22: 97.8 }),
+        uptime30d: 99.907,
+        daily: demoUptimeDays(30, { 0: 99.514, 9: 99.93, 22: 97.778 }),
     },
     {
         id: 42,
@@ -2682,7 +2682,7 @@ export const DEMO_UPTIME_CHECKS: UptimeCheckRow[] = [
         tlsExpiresAt: uptimeMinutesAgo(-60 * 24 * 9),
         tlsDaysLeft: 9,
         createdAt: uptimeMinutesAgo(60 * 24 * 60),
-        uptime30d: 99.982,
+        uptime30d: 99.999,
         daily: demoUptimeDays(30, { 0: 99.982 }),
     },
     {
@@ -2741,7 +2741,7 @@ export const DEMO_UPTIME_CHECKS: UptimeCheckRow[] = [
 export const DEMO_UPTIME_DAILY_90: UptimeDailyBar[] = demoUptimeDays(90, {
     0: 99.514,
     9: 99.93,
-    22: 97.8,
+    22: 97.778,
     47: 99.2,
     61: 98.6,
 });
@@ -2762,7 +2762,7 @@ export const DEMO_UPTIME_INCIDENTS: UptimeIncident[] = [
         id: 871,
         startedAt: uptimeMinutesAgo(60 * 24 * 9 + 40),
         endedAt: uptimeMinutesAgo(60 * 24 * 9 + 39),
-        durationSeconds: 61,
+        durationSeconds: 60,
         cause: 'validation',
         regions: ['eu-west', 'us-east', 'ap-southeast'],
         statusCode: 200,
@@ -2773,7 +2773,7 @@ export const DEMO_UPTIME_INCIDENTS: UptimeIncident[] = [
         id: 803,
         startedAt: uptimeMinutesAgo(60 * 24 * 22 + 200),
         endedAt: uptimeMinutesAgo(60 * 24 * 22 + 168),
-        durationSeconds: 1900,
+        durationSeconds: 1920,
         cause: 'transport',
         regions: ['us-east', 'ap-southeast'],
         statusCode: null,
@@ -2822,35 +2822,6 @@ export const DEMO_UPTIME_RESPONSE_TIMES: UptimeResponseTimes = (() => {
                 .filter((index) => failing(region, index))
                 .map((index) => start + index * step),
         })),
-        latest: [
-            {
-                region: 'ap-southeast',
-                at: uptimeMinutesAgo(1),
-                up: true,
-                cause: '',
-                status: 200,
-                error: '',
-                ms: 318.2,
-            },
-            {
-                region: 'eu-west',
-                at: uptimeMinutesAgo(1),
-                up: false,
-                cause: 'status',
-                status: 503,
-                error: '',
-                ms: 41.7,
-            },
-            {
-                region: 'us-east',
-                at: uptimeMinutesAgo(1),
-                up: false,
-                cause: 'transport',
-                status: null,
-                error: 'connection refused',
-                ms: 0,
-            },
-        ],
         unavailable: false,
     };
 })();

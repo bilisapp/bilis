@@ -16,11 +16,30 @@ class UptimeProbes
     public function __construct(private readonly Repository $config) {}
 
     /**
-     * Every configured probe.
+     * Every configured probe, one per name: `ProbeStatus` keys what a probe
+     * last said by its name, so a second probe under the same one would make
+     * the other look alive. The first entry wins and the rest cannot
+     * authenticate; {@see coverageProblems()} says so.
      *
      * @return list<UptimeProbe>
      */
     public function all(): array
+    {
+        $probes = [];
+
+        foreach ($this->entries() as $probe) {
+            $probes[$probe->name] ??= $probe;
+        }
+
+        return array_values($probes);
+    }
+
+    /**
+     * Every well-formed entry in the config, repeated names included.
+     *
+     * @return list<UptimeProbe>
+     */
+    private function entries(): array
     {
         $probes = $this->config->get('uptime.probes', []);
 
@@ -82,8 +101,9 @@ class UptimeProbes
     }
 
     /**
-     * Regions whose probes do not cover every target: probes disagreeing on
-     * the shard count, or a shard no probe runs. Targets in an uncovered
+     * Regions whose probes do not cover every target: an entry ignored for
+     * repeating another probe's name, probes disagreeing on the shard count,
+     * or a shard no probe runs. Targets in an uncovered
      * shard are never checked from that region, silently — it just abstains.
      *
      * @return array<string, string> region => what is wrong
@@ -97,8 +117,21 @@ class UptimeProbes
         }
 
         $problems = [];
+        $names = [];
+
+        foreach ($this->entries() as $entry) {
+            if (isset($names[$entry->name])) {
+                $problems[$entry->region] = "the probe name {$entry->name} is used more than once, and only its first entry counts";
+            }
+
+            $names[$entry->name] = true;
+        }
 
         foreach ($byRegion as $region => $probes) {
+            if (isset($problems[$region])) {
+                continue;
+            }
+
             $counts = array_values(array_unique(array_map(fn (UptimeProbe $probe): int => $probe->shards, $probes)));
 
             if (count($counts) > 1) {

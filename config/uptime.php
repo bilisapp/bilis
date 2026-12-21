@@ -29,13 +29,15 @@ return [
     'enabled' => (bool) env('BILIS_UPTIME_ENABLED', true),
 
     /*
-     * Every probe allowed to fetch targets and report results.
+     * Every probe allowed to fetch targets and report results. A malformed
+     * entry is dropped here; a name used twice keeps its first entry only
+     * (`UptimeProbes::all()`), because names key what a probe last said.
      */
     'probes' => array_values(array_filter(array_map(
         static function (string $line): ?array {
             $parts = array_map('trim', explode(':', $line));
 
-            if (count($parts) !== 5 || $parts[0] === '' || $parts[1] === '' || strlen($parts[4]) !== 64) {
+            if (count($parts) !== 5 || $parts[0] === '' || $parts[1] === '' || preg_match('/^[0-9a-f]{64}\z/i', $parts[4]) !== 1) {
                 return null;
             }
 

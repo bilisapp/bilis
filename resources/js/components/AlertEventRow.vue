@@ -17,11 +17,11 @@ import type { AlertEventSummary } from '@/types';
  * sentence the notification said and — for a firing event — the top of what
  * it caught.
  *
- * Only firing takes a hue — the severity-error dot — because it is the one
- * event that meant something broke. Resolved is the same dot hollowed, a
- * rule error is ink, and issue events are neutral. Uptime events borrow the
- * same marks — down is the red dot, recovered the hollow one, an expiring
- * certificate the warn dot — and name their check. The history reads as a
+ * Only an event that meant trouble takes a hue: the severity-error dot for a
+ * firing series and for a check going down, the severity-warn dot for a
+ * certificate about to expire. Resolved and recovered are the same dot
+ * hollowed, a rule error is ink, and issue events are neutral. An uptime
+ * event names its check. The history reads as a
  * column of red marks where the trouble was. The time is the evaluated
  * instant, in the reader's zone with UTC on hover, and "Explore" opens the
  * window the rule read.

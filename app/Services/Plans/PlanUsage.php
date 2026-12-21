@@ -263,9 +263,13 @@ class PlanUsage
      * The tables partition by `toDate(TimeUnix)`, so today's window touches one
      * partition per table.
      *
-     * Uptime results (`ServiceName = 'uptime'` — probe runs and in-box agent
-     * checks alike) are not counted: a check is not telemetry the team sends,
-     * and the number of checks is not metered (specs/uptime.md).
+     * Uptime results (`httpcheck.*` under `ServiceName = 'uptime'` — probe
+     * runs and in-box agent checks alike) are not counted: a check is not
+     * telemetry the team sends, and the number of checks is not metered
+     * (specs/uptime.md). Both halves are needed: a team may well have a
+     * service of its own called `uptime`, and its other metrics count. The
+     * agent sends its checks with the team's key, so nothing in a row proves
+     * who wrote it — acceptable, because the meter is soft and gates nothing.
      *
      * @param  list<string>  $projectIds
      */
@@ -275,7 +279,7 @@ class PlanUsage
             fn (string $table): string => 'SELECT count() AS c FROM '.$table.' '
                 .'WHERE ProjectId IN {projectIds:Array(String)} '
                 ."AND TimeUnix >= {from:DateTime('UTC')} AND TimeUnix <= {to:DateTime('UTC')} "
-                .'AND ServiceName != {uptimeService:String}',
+                ."AND NOT (ServiceName = {uptimeService:String} AND startsWith(MetricName, 'httpcheck.'))",
             self::METRIC_TABLES,
         );
 

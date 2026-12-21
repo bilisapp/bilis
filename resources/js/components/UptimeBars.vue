@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { describeBar, UPTIME_BAR_CLASS, uptimeBarLevel } from '@/lib/uptime';
+import {
+    describeBar,
+    describeBars,
+    UPTIME_BAR_CLASS,
+    uptimeBarLevel,
+} from '@/lib/uptime';
 import { cn } from '@/lib/utils';
 import type { UptimeDailyBar } from '@/types';
 
@@ -11,7 +16,9 @@ import type { UptimeDailyBar } from '@/types';
  * A day fully up is neutral chrome; a day that lost time is data and takes
  * the severity ramp (warn above 99%, error below); a day nobody watched is
  * an empty slot. Every bar names its day, uptime and downtime on hover, so
- * the colour never carries the meaning alone.
+ * the colour never carries the meaning alone; the strip is one image whose
+ * label lists the same for each day that lost time, rather than thirty or
+ * ninety stops inside a row that is itself a link.
  */
 const props = withDefaults(
     defineProps<{
@@ -31,17 +38,7 @@ const rows = computed(() =>
     })),
 );
 
-const label = computed(() => {
-    const troubled = rows.value.filter(
-        (bar) => bar.level === 'warn' || bar.level === 'error',
-    ).length;
-
-    return `Daily uptime over ${props.bars.length} days: ${
-        troubled === 0
-            ? 'no downtime'
-            : `${troubled} ${troubled === 1 ? 'day' : 'days'} with downtime`
-    }.`;
-});
+const label = computed(() => describeBars(props.bars));
 </script>
 
 <template>

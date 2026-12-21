@@ -42,7 +42,7 @@ return new class extends Migration
             $table->float('last_response_ms')->nullable();
             $table->unsignedSmallInteger('last_status_code')->nullable();
             $table->text('last_error')->nullable();
-            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('created_by')->nullable()->index()->constrained('users')->nullOnDelete();
             $table->timestamps();
 
             $table->unique(['project_id', 'target_key']);

@@ -297,11 +297,17 @@ const reportingRegions = computed(() =>
                     >install.sh --check https://…</code
                 >.
             </p>
-            <AgentChecksTable
-                v-else
-                :checks="agentChecks.checks"
-                class="mt-3"
-            />
+            <template v-else>
+                <AgentChecksTable :checks="agentChecks.checks" class="mt-3" />
+                <p
+                    v-if="agentChecks.truncated"
+                    class="px-4 pt-3 text-sm text-muted-foreground md:px-10"
+                    data-test="uptime-agent-checks-truncated"
+                >
+                    Only the first {{ agentChecks.checks.length }} are listed,
+                    by host.
+                </p>
+            </template>
         </PageSection>
     </div>
 </template>

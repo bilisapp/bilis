@@ -2,7 +2,9 @@ package check
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strconv"
 	"strings"
@@ -67,6 +69,19 @@ func Validate(body []byte, size int64, vs []config.Validation) *Failure {
 	return nil
 }
 
+// needsBody reports whether any of vs looks at the body itself rather than
+// its size, so a run without one does not have to keep up to MaxBody in memory.
+func needsBody(vs []config.Validation) bool {
+	for _, v := range vs {
+		switch v.Type {
+		case "contains", "not_contains", "regex", "json_path":
+			return true
+		}
+	}
+
+	return false
+}
+
 func checkSize(v config.Validation, size int64) string {
 	limit, err := strconv.ParseInt(strings.TrimSpace(v.Value), 10, 64)
 	if err != nil || limit < 0 {
@@ -91,7 +106,9 @@ func checkJSONPath(v config.Validation, doc any, docErr error, size int64) strin
 	}
 
 	if docErr != nil {
-		if size > MaxBody {
+		// Only a document that was still open where the kept prefix ends failed
+		// because of its size; anything else is malformed at any length.
+		if size > MaxBody && (errors.Is(docErr, io.ErrUnexpectedEOF) || errors.Is(docErr, io.EOF)) {
 			return "body is larger than 5 MiB, cannot read JSON"
 		}
 
@@ -103,8 +120,8 @@ func checkJSONPath(v config.Validation, doc any, docErr error, size int64) strin
 		return truncate(v.Path) + " not found"
 	}
 
-	if got := render(found); got != v.Value {
-		return fmt.Sprintf("%s is %s, expected %s", truncate(v.Path), quote(got), quote(v.Value))
+	if !matches(found, v.Value) {
+		return fmt.Sprintf("%s is %s, expected %s", truncate(v.Path), quote(render(found)), quote(v.Value))
 	}
 
 	return ""

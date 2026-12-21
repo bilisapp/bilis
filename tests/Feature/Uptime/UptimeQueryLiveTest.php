@@ -9,6 +9,7 @@ use App\Services\ClickHouse\ClickHouseException;
 use App\Services\Ingest\MetricWriter;
 use App\Services\Ingest\OtlpMetricsMapper;
 use App\Services\Metrics\MetricQuery;
+use App\Services\Plans\PlanUsage;
 use App\Services\Uptime\UptimeEvaluator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
@@ -114,22 +115,28 @@ function postLiveRuns(string $token, string $key, array $runs, ?int $tls = null)
 }
 
 /**
- * Wait for async inserts to show `$expected` gauge rows.
+ * Wait for async inserts to show `$expected` rows, or fail saying so.
  */
-function waitForLiveGauges(int $expected): void
+function waitForLiveRows(string $table, int $expected): void
 {
+    $seen = 0;
+
     for ($attempt = 0; $attempt < 50; $attempt++) {
         $rows = test()->client->select(
-            'SELECT count() AS c FROM otel_metrics_gauge WHERE ProjectId IN {p:Array(String)}',
+            "SELECT count() AS c FROM {$table} WHERE ProjectId IN {p:Array(String)}",
             ['p' => MetricQuery::arrayParameter(test()->projectIds)],
         );
 
-        if ((int) $rows[0]['c'] >= $expected) {
+        $seen = (int) $rows[0]['c'];
+
+        if ($seen >= $expected) {
             return;
         }
 
         usleep(100_000);
     }
+
+    throw new RuntimeException("Timed out waiting for {$expected} rows in {$table}; saw {$seen}.");
 }
 
 it('reads the newest runs per check and region, fanned out to both projects, and judges them', function () {
@@ -144,7 +151,7 @@ it('reads the newest runs per check and region, fanned out to both projects, and
     postLiveRuns('live-us', $first->target_key, [[25, false, 503], [85, false, 503], [145, true, 200], [205, true, 200]], tls: 864_000);
 
     // 2 regions × 4 runs × (duration + tls) × 2 checks.
-    waitForLiveGauges(32);
+    waitForLiveRows('otel_metrics_gauge', 32);
 
     $runs = app(MetricQuery::class)->uptimeRuns($this->projectIds, Carbon::instance($this->now->subMinutes(12)), Carbon::instance($this->now->addSecond()));
 
@@ -168,15 +175,27 @@ it('reads the newest runs per check and region, fanned out to both projects, and
         ->and($first->fresh()->state)->toBe(UptimeState::Down)
         ->and($second->fresh()->state)->toBe(UptimeState::Down)
         ->and(UptimeIncident::query()->count())->toBe(2)
-        // The newest run's time plus the shortest lifetime reported: about ten days out.
-        ->and(abs($first->fresh()->tls_expires_at->getTimestamp() - ($this->now->getTimestamp() + 864_000)))->toBeLessThan(120);
+        // The newest run's time (us-east, 25 s ago) plus the shortest lifetime reported (eu-west's).
+        ->and($first->fresh()->tls_expires_at->getTimestamp())->toBe($this->now->getTimestamp() - 25 + 864_000 - 30);
 
     $chart = app(MetricQuery::class)->uptimeResponseTimes([(string) $this->projectA->id], $first->id, Carbon::instance($this->now->subHour()), Carbon::instance($this->now));
 
     expect($chart['unavailable'])->toBeFalse()
         ->and(array_keys($chart['regions']))->toEqualCanonicalizing(['eu-west', 'us-east'])
-        ->and($chart['latest']['eu-west'])->toMatchArray(['up' => false, 'status' => 503, 'at' => $this->now->getTimestamp() - 30])
         ->and($chart['regions']['eu-west']['failures'])->not->toBeEmpty();
+
+    $latest = app(MetricQuery::class)->uptimeLatestRuns([(string) $this->projectA->id], $first->id, Carbon::instance($this->now->subDays(7)), Carbon::instance($this->now));
+
+    expect($latest['unavailable'])->toBeFalse()
+        ->and(array_keys($latest['regions']))->toBe(['eu-west', 'us-east'])
+        ->and($latest['regions']['eu-west'])->toMatchArray(['up' => false, 'status' => 503, 'at' => $this->now->getTimestamp() - 30]);
+
+    // One part of an oversized project: only the checks in its id range.
+    $part = app(MetricQuery::class)->uptimeRuns($this->projectIds, Carbon::instance($this->now->subMinutes(12)), Carbon::instance($this->now->addSecond()), [$second->id, $second->id]);
+
+    expect($part)->toHaveCount(2)
+        ->and(array_unique(array_column($part, 'checkId')))->toBe([$second->id])
+        ->and(array_unique(array_column($part, 'projectId')))->toBe([$this->projectB->id]);
 });
 
 it('lists an in-box agent\'s checks and never mistakes them for probe runs', function () {
@@ -202,17 +221,8 @@ it('lists an in-box agent\'s checks and never mistakes them for probe runs', fun
     ]]];
 
     app(MetricWriter::class)->write((new OtlpMetricsMapper)->map($export, (string) $this->projectA->id)->rows);
-    waitForLiveGauges(2);
-
-    for ($attempt = 0; $attempt < 50; $attempt++) {
-        $sums = $this->client->select('SELECT count() AS c FROM otel_metrics_sum WHERE ProjectId = {p:String}', ['p' => (string) $this->projectA->id]);
-
-        if ((int) $sums[0]['c'] >= 2) {
-            break;
-        }
-
-        usleep(100_000);
-    }
+    waitForLiveRows('otel_metrics_gauge', 2);
+    waitForLiveRows('otel_metrics_sum', 2);
 
     $result = app(MetricQuery::class)->uptimeAgentChecks($this->projectIds, Carbon::instance($this->now->subDay()), Carbon::instance($this->now));
     $byUrl = collect($result['checks'])->keyBy('url');
@@ -224,4 +234,31 @@ it('lists an in-box agent\'s checks and never mistakes them for probe runs', fun
 
     // No `uptime.check_id`: the evaluator's read never sees them.
     expect(app(MetricQuery::class)->uptimeRuns($this->projectIds, Carbon::instance($this->now->subHour()), Carbon::instance($this->now)))->toBe([]);
+});
+
+it('keeps a check id forged with another project\'s key apart, and meters a team\'s own "uptime" service', function () {
+    $now = $this->now->getTimestamp();
+    $check = UptimeCheck::factory()->create(['project_id' => $this->projectA->id, 'url' => 'https://shop.example/health']);
+    $kv = fn (string $k, string $v): array => ['key' => $k, 'value' => ['stringValue' => $v]];
+    $point = fn (array $attributes): array => ['gauge' => ['dataPoints' => [['timeUnixNano' => (string) (($now - 30) * 1_000_000_000), 'asDouble' => 1.0, 'attributes' => $attributes]]]];
+
+    postLiveRuns('live-eu', $check->target_key, [[30, true, 200]]);
+    app(MetricWriter::class)->write((new OtlpMetricsMapper)->map(['resourceMetrics' => [[
+        'resource' => ['attributes' => [$kv('service.name', 'uptime'), $kv('probe.region', 'eu-west')]],
+        'scopeMetrics' => [['metrics' => [
+            ['name' => 'httpcheck.duration', ...$point([$kv('uptime.check_id', (string) $check->id), $kv('uptime.result', 'down')])],
+            ['name' => 'orders.count', ...$point([])],
+        ]]],
+    ]]], (string) $this->projectB->id)->rows);
+    waitForLiveRows('otel_metrics_gauge', 3);
+
+    $runs = collect(app(MetricQuery::class)->uptimeRuns($this->projectIds, Carbon::instance($this->now->subMinutes(12)), Carbon::instance($this->now->addSecond())))->keyBy('projectId');
+
+    expect($runs)->toHaveCount(2)
+        ->and(array_column($runs[$this->projectA->id]['runs'], 'up'))->toBe([true]);
+
+    // Only `orders.count` is metered.
+    $usage = app(PlanUsage::class)->forTeam($this->projectB->team, [(string) $this->projectB->id]);
+
+    expect($usage['metricPoints']['used'])->toBe(1);
 });

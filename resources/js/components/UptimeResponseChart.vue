@@ -6,7 +6,11 @@ import SurfaceMessage from '@/components/SurfaceMessage.vue';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useChartTokens } from '@/composables/useChartTokens';
 import type { BilisChartOption } from '@/lib/echarts';
-import { formatDuration, formatResponseMs } from '@/lib/uptime';
+import {
+    countFailedIntervals,
+    formatDuration,
+    formatResponseMs,
+} from '@/lib/uptime';
 import type { UptimeResponseTimes } from '@/types';
 
 /**
@@ -39,9 +43,7 @@ const hasPoints = computed(() =>
     ),
 );
 
-const failures = computed(() =>
-    regions.value.reduce((total, region) => total + region.failures.length, 0),
-);
+const failures = computed(() => countFailedIntervals(regions.value));
 
 const step = computed(() => (props.responseTimes?.interval ?? 60) * 1000);
 

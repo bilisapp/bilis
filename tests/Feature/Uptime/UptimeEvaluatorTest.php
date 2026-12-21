@@ -16,6 +16,7 @@ use App\Services\Uptime\UptimeEvaluator;
 use App\Services\Uptime\UptimeHeartbeat;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\Request;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
@@ -32,6 +33,7 @@ function uptimeRow(UptimeCheck $check, string $region, array $runs, ?int $tlsRem
     $now = CarbonImmutable::now('UTC')->getTimestamp();
 
     return [
+        'ProjectId' => (string) $check->project_id,
         'CheckId' => (string) $check->id,
         'Region' => $region,
         'Runs' => array_map(fn (array $run): array => [
@@ -226,8 +228,8 @@ it('reads only the checks\' projects, inside a bounded window, with every value 
 it('discards a region\'s votes in a minute its canaries failed', function () {
     $status = app(ProbeStatus::class);
     $now = CarbonImmutable::now('UTC')->getTimestamp();
-    $status->canary('eu-west', $now - 30, false);
-    $status->canary('eu-west', $now - 90, false);
+    $status->canary('eu-west', $now - 30, false, 'eu-1|canary-a|1');
+    $status->canary('eu-west', $now - 90, false, 'eu-1|canary-a|2');
 
     fakeUptimeRuns(bothRegionsDown($this->check));
     evaluateUptime();
@@ -281,6 +283,11 @@ it('renders a down event for every channel the same way', function () {
             'regions' => ['eu-west', 'us-east'],
             'cause' => 'status',
             'status_code' => 503,
+        ])
+        ->and($message->payload['uptime']['incident'])->toBe([
+            'id' => UptimeIncident::query()->sole()->id,
+            'started_at' => UptimeIncident::query()->sole()->started_at->utc()->toIso8601ZuluString(),
+            'duration_seconds' => null,
         ])
         ->and($message->payload['issue'])->toBeNull()
         ->and($message->payload['reading'])->toBeNull();
@@ -344,6 +351,87 @@ it('reads the fleet in batches, and a batch it cannot read keeps only its own ch
         ->and($this->check->fresh()->state)->toBe(UptimeState::Up)
         ->and($other->fresh()->state)->toBe(UptimeState::Down);
 });
+
+it('splits a project too large for one read into ranges of check ids', function () {
+    config(['uptime.checks_per_read' => 2]);
+
+    $checks = [$this->check, ...UptimeCheck::factory()->count(4)->create(['project_id' => $this->project->id])->all()];
+    UptimeCheck::factory()->paused()->create(['project_id' => $this->project->id]);
+    fakeUptimeRuns(array_merge(...array_map(fn (UptimeCheck $check): array => bothRegionsDown($check), $checks)));
+
+    // Each check judged once, though the fake answers every read with all of them.
+    expect(evaluateUptime())->toMatchArray(['checks' => 5, 'changed' => 5, 'unread' => 0]);
+
+    $ranges = Http::recorded()->map(function (array $pair): array {
+        parse_str((string) parse_url($pair[0]->url(), PHP_URL_QUERY), $query);
+
+        return [(int) $query['param_firstId'], (int) $query['param_lastId']];
+    })->all();
+
+    expect($ranges)->toBe([
+        [$checks[0]->id, $checks[1]->id],
+        [$checks[2]->id, $checks[3]->id],
+        [$checks[4]->id, $checks[4]->id],
+    ]);
+});
+
+it('ignores runs another project sent under this check\'s id', function () {
+    $attacker = Project::factory()->create();
+    UptimeCheck::factory()->create(['project_id' => $attacker->id]);
+    $this->check->forceFill(['state' => UptimeState::Up])->save();
+
+    fakeUptimeRuns([
+        uptimeRow($this->check, 'eu-west', [[30, true], [90, true]]),
+        uptimeRow($this->check, 'us-east', [[25, true], [85, true]]),
+        ...array_map(fn (array $row): array => [...$row, 'ProjectId' => (string) $attacker->id], bothRegionsDown($this->check)),
+    ]);
+    evaluateUptime();
+
+    expect($this->check->fresh()->state)->toBe(UptimeState::Up)
+        ->and(UptimeIncident::query()->count())->toBe(0);
+});
+
+it('says "less than a day" for a certificate in its last hours', function () {
+    fakeUptimeRuns([
+        uptimeRow($this->check, 'eu-west', [[30, true], [90, true]], 7_200),
+        uptimeRow($this->check, 'us-east', [[25, true], [85, true]], 7_200),
+    ]);
+    evaluateUptime();
+
+    $message = AlertMessage::fromEvent(AlertEvent::query()->sole());
+
+    expect($message->title)->toBe('[TLS] Checkout API expires in less than a day')
+        ->and($message->headline)->toEndWith(', in less than a day.');
+});
+
+it('mails an uptime event under the check\'s name and URL, without repeating them as facts', function (AlertEventType $type, string $subject, array $context) {
+    $event = AlertEvent::factory()->create([
+        'team_id' => $this->team->id,
+        'alert_rule_id' => null,
+        'alert_instance_id' => null,
+        'uptime_check_id' => $this->check->id,
+        'type' => $type,
+        'labels' => [],
+        'context' => ['check_name' => 'Checkout API', 'method' => 'GET', 'url' => 'https://api.shop.example/health', 'project_name' => 'Shop', ...$context],
+    ]);
+
+    $mail = (new AlertNotification($this->channel->id, $this->channel->type, $event->id))->toMail(new AnonymousNotifiable);
+    $html = (string) $mail->render();
+
+    expect($mail->subject)->toBe($subject)
+        ->and($mail->viewData['heading'])->toBe('Checkout API')
+        ->and($mail->viewData['labels'])->toBe('GET https://api.shop.example/health')
+        ->and($mail->viewData['facts'])->not->toHaveKeys(['Check'])
+        ->and($mail->viewData['facts'])->not->toHaveKeys(['URL'])
+        ->and($mail->viewData['facts'])->toHaveKey('Project')
+        ->and($html)->toMatch('/<h1[^>]*>\s*Checkout API\s*<\/h1>/')
+        ->toContain('GET https://api.shop.example/health')
+        ->toContain('Open the check');
+})->with([
+    'down' => [AlertEventType::UptimeDown, '[DOWN] Checkout API', ['cause' => 'status', 'status_code' => 503, 'regions' => ['eu-west', 'us-east']]],
+    'recovered' => [AlertEventType::UptimeRecovered, '[RECOVERED] Checkout API after 4 min', ['duration_seconds' => 240, 'started_at' => '2026-12-18T11:56:00Z']],
+    'tls_expiring' => [AlertEventType::UptimeTlsExpiring, '[TLS] Checkout API expires in 3 days', ['days_left' => 3, 'tls_expires_at' => '2026-12-21T12:00:00Z']],
+]);
 
 it('records a heartbeat with what it judged', function () {
     fakeUptimeRuns(bothRegionsDown($this->check));

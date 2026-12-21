@@ -222,7 +222,8 @@ func (r *Reporter) deliver(ctx context.Context, batch []check.Result, probeName 
 
 		var perm *permanentError
 		if errors.As(err, &perm) {
-			r.opts.Log.Error("report rejected; dropping batch", "runs", len(batch), "status", perm.status)
+			r.opts.Log.Error("report rejected; dropping batch", "runs", len(batch), "status", perm.status,
+				"response", r.snippet(perm.body))
 
 			return true
 		}
@@ -265,7 +266,28 @@ func (r *Reporter) encode(batch []check.Result, probeName string) ([]byte, error
 	return buf.Bytes(), nil
 }
 
-type permanentError struct{ status int }
+// maxSnippet is how much of a rejection's body is logged, in runes.
+const maxSnippet = 300
+
+// snippet makes a response body fit for one log line: whitespace collapsed,
+// length capped and our own token removed should a proxy echo the request.
+func (r *Reporter) snippet(body []byte) string {
+	s := strings.Join(strings.Fields(strings.ToValidUTF8(string(body), "")), " ")
+	if r.opts.Token != "" {
+		s = strings.ReplaceAll(s, r.opts.Token, "<redacted>")
+	}
+
+	if runes := []rune(s); len(runes) > maxSnippet {
+		s = string(runes[:maxSnippet]) + "…"
+	}
+
+	return s
+}
+
+type permanentError struct {
+	status int
+	body   []byte
+}
 
 func (e *permanentError) Error() string { return fmt.Sprintf("HTTP %d", e.status) }
 
@@ -300,7 +322,7 @@ func (r *Reporter) post(ctx context.Context, body []byte) (time.Duration, error)
 	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
 		return retryAfter(resp.Header.Get("Retry-After")), fmt.Errorf("HTTP %d", resp.StatusCode)
 	default:
-		return 0, &permanentError{status: resp.StatusCode}
+		return 0, &permanentError{status: resp.StatusCode, body: respBody}
 	}
 }
 

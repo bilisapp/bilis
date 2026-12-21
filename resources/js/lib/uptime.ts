@@ -4,6 +4,7 @@ import type {
     UptimeDailyBar,
     UptimeDisplayState,
     UptimeMuteDuration,
+    UptimeRegionSeries,
     UptimeValidation,
     UptimeValidationType,
 } from '@/types';
@@ -38,7 +39,7 @@ export const UPTIME_CAUSE_LABEL: Record<UptimeCause, string> = {
 
 /** A cause as a word; an unknown or empty one reads as nothing. */
 export function causeLabel(cause: string | null | undefined): string {
-    return cause && cause in UPTIME_CAUSE_LABEL
+    return cause && Object.hasOwn(UPTIME_CAUSE_LABEL, cause)
         ? UPTIME_CAUSE_LABEL[cause as UptimeCause]
         : '';
 }
@@ -203,6 +204,36 @@ export function describeBar(bar: UptimeDailyBar): string {
     return bar.downSeconds > 0
         ? `${label} · ${formatUptime(bar.uptime)} · down ${formatDuration(bar.downSeconds)}`
         : `${label} · ${formatUptime(bar.uptime)}`;
+}
+
+/**
+ * A strip of bars in one sentence, for a reader who cannot see it or hover
+ * it: every day that lost time by name, uptime and downtime, and how many
+ * nobody watched. The remaining days were up throughout.
+ */
+export function describeBars(bars: UptimeDailyBar[]): string {
+    const troubled = bars.filter((bar) =>
+        ['warn', 'error'].includes(uptimeBarLevel(bar)),
+    );
+    const unwatched = bars.filter((bar) => bar.uptime === null).length;
+    const days = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
+
+    return [
+        `Daily uptime over ${days(bars.length)}: ${
+            troubled.length === 0
+                ? 'no downtime'
+                : `${days(troubled.length)} with downtime`
+        }`,
+        ...troubled.map(describeBar),
+        ...(unwatched > 0 ? [`${days(unwatched)} without data`] : []),
+    ].join('; ');
+}
+
+/** Distinct chart intervals in which any region had a failed run. */
+export function countFailedIntervals(
+    regions: Pick<UptimeRegionSeries, 'failures'>[],
+): number {
+    return new Set(regions.flatMap((region) => region.failures)).size;
 }
 
 /** When a certificate's remaining days start to warn, and to alarm. */

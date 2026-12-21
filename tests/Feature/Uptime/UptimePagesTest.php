@@ -94,7 +94,24 @@ describe('index', function () {
                     ->where('agentChecks.checks.0.host', 'web-1')
                     ->where('agentChecks.checks.0.projectName', 'Shop')
                     ->where('agentChecks.checks.0.status', 200)
-                    ->where('agentChecks.checks.0.failing', false)));
+                    ->where('agentChecks.checks.0.failing', false)
+                    ->where('agentChecks.truncated', false)));
+    });
+
+    it('says when there are more agent checks than it lists, and fails an answer outside 2xx/3xx', function () {
+        $at = (string) now()->getTimestamp();
+        Http::fake(['127.0.0.1:8123/*' => Http::response(implode('', array_map(fn (int $index): string => json_encode([
+            'ProjectId' => (string) $this->project->id, 'Host' => 'web-1', 'Url' => "http://localhost/{$index}",
+            'LastSeen' => $at, 'Ms' => 1.5, 'StatusAt' => $at, 'Status' => $index === 0 ? '101' : '200', 'ErrorAt' => '0', 'Error' => '',
+        ])."\n", range(0, 200))))]);
+
+        $this->get(route('uptime.index', ['current_team' => 'acme']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->loadDeferredProps(fn (Assert $reload) => $reload
+                    ->has('agentChecks.checks', 200)
+                    ->where('agentChecks.truncated', true)
+                    ->where('agentChecks.checks.0.failing', true)
+                    ->where('agentChecks.checks.1.failing', false)));
     });
 });
 
@@ -139,7 +156,7 @@ describe('create and update', function () {
     });
 
     it('keeps a stored header value when the edit leaves it blank', function () {
-        $check = UptimeCheck::factory()->create(['project_id' => $this->project->id, 'headers' => ['Authorization' => 'Bearer s3cret']]);
+        $check = UptimeCheck::factory()->create(['project_id' => $this->project->id, 'url' => 'https://api.shop.example/health', 'headers' => ['Authorization' => 'Bearer s3cret']]);
 
         $this->get(route('uptime.edit', ['current_team' => 'acme', 'uptimeCheck' => $check->id]))
             ->assertInertia(fn (Assert $page) => $page
@@ -157,9 +174,103 @@ describe('create and update', function () {
         expect($check->headers)->toBe(['Authorization' => 'Bearer s3cret', 'X-Extra' => '1'])
             ->and($check->interval)->toBe(300);
     });
+
+    it('asks for a stored header value again when the URL moves to another server', function (string $url, bool $refused) {
+        $check = UptimeCheck::factory()->create([
+            'project_id' => $this->project->id,
+            'url' => 'https://api.shop.example/health',
+            'headers' => ['Authorization' => 'Bearer s3cret'],
+        ]);
+
+        $response = $this->put(route('uptime.update', ['current_team' => 'acme', 'uptimeCheck' => $check->id]), checkPayload($this->project, [
+            'url' => $url,
+            'headers' => [['name' => 'authorization', 'value' => '']],
+        ]));
+
+        $refused
+            ? $response->assertSessionHasErrors('headers.0.value')
+            : $response->assertSessionHasNoErrors();
+
+        expect($check->fresh()->url)->toBe($refused ? 'https://api.shop.example/health' : $url);
+    })->with([
+        'another host' => ['https://evil.example/health', true],
+        'another port' => ['https://api.shop.example:8443/health', true],
+        'plain http' => ['http://api.shop.example/health', true],
+        'another path' => ['https://api.shop.example/up', false],
+        'the default port spelled out' => ['https://API.shop.example:443/health', false],
+    ]);
+
+    it('refuses two headers whose names differ only in case', function () {
+        $this->post(route('uptime.store', ['current_team' => 'acme']), checkPayload($this->project, [
+            'headers' => [['name' => 'X-Token', 'value' => 'a'], ['name' => 'x-token', 'value' => 'b']],
+        ]))->assertSessionHasErrors('headers.0.name');
+
+        expect(UptimeCheck::query()->count())->toBe(0);
+    });
+
+    it('refuses a regular expression the probes cannot compile, and takes one with slashes', function () {
+        $save = fn (string $pattern) => $this->post(route('uptime.store', ['current_team' => 'acme']), checkPayload($this->project, [
+            'validations' => [['type' => 'regex', 'value' => $pattern]],
+        ]));
+
+        $save('foo(?=bar)')->assertSessionHasErrors(['validations.0.value' => 'The probes use RE2 regular expressions, which do not support lookaround ((?=…).']);
+        $save('foo(bar')->assertSessionHasErrors(['validations.0.value' => 'This is not a valid regular expression.']);
+        $save('https:\/\/shop/up')->assertSessionHasNoErrors();
+    });
+
+    it('keeps a body of "0" and sends header names as strings', function () {
+        $this->post(route('uptime.store', ['current_team' => 'acme']), checkPayload($this->project, [
+            'method' => 'POST',
+            'body' => '0',
+            'headers' => [['name' => '42', 'value' => 'x']],
+        ]))->assertSessionHasNoErrors();
+
+        $check = UptimeCheck::query()->sole();
+
+        expect($check->body)->toBe('0');
+
+        $this->get(route('uptime.edit', ['current_team' => 'acme', 'uptimeCheck' => $check->id]))
+            ->assertInertia(fn (Assert $page) => $page->where('check.headerNames', ['42'])->where('check.body', '0'));
+        $this->get(route('uptime.show', ['current_team' => 'acme', 'uptimeCheck' => $check->id]))
+            ->assertInertia(fn (Assert $page) => $page->where('check.headerNames', ['42'])->where('check.hasBody', true));
+    });
 });
 
 describe('a check', function () {
+    it('counts every incident though it lists the latest fifty', function () {
+        $check = UptimeCheck::factory()->create(['project_id' => $this->project->id]);
+        UptimeIncident::factory()->count(53)->create(['uptime_check_id' => $check->id]);
+
+        $this->get(route('uptime.show', ['current_team' => 'acme', 'uptimeCheck' => $check->id]))
+            ->assertInertia(fn (Assert $page) => $page->has('incidents', 50)->where('incidentCount', 53));
+    });
+
+    it('looks for the latest runs over seven days, whatever the chart range', function () {
+        Http::fake(['127.0.0.1:8123/*' => Http::response(json_encode([
+            'Region' => 'eu-west', 'At' => (string) now()->subHours(5)->getTimestamp(), 'Result' => 'up', 'Cause' => '',
+            'Status' => '200', 'Error' => '', 'Ms' => 120.4,
+        ])."\n")]);
+        $check = UptimeCheck::factory()->create(['project_id' => $this->project->id]);
+
+        $this->get(route('uptime.show', ['current_team' => 'acme', 'uptimeCheck' => $check->id, 'range' => '1h']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->loadDeferredProps(fn (Assert $reload) => $reload
+                    ->where('latestRuns.days', 7)
+                    ->where('latestRuns.regions.0.region', 'eu-west')
+                    ->where('latestRuns.regions.0.at', now()->subHours(5)->toIso8601ZuluString())
+                    ->missing('responseTimes.latest')));
+
+        $from = Http::recorded()
+            ->filter(fn (array $pair): bool => str_contains($pair[0]->body(), 'AS Result'))
+            ->map(function (array $pair): string {
+                parse_str((string) parse_url($pair[0]->url(), PHP_URL_QUERY), $query);
+
+                return $query['param_from'];
+            })->values()->all();
+
+        expect($from)->toBe([now()->subDays(7)->format('Y-m-d H:i:s')]);
+    });
+
     it('is a 404 from another team', function () {
         $foreign = UptimeCheck::factory()->create();
 

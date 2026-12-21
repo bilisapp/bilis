@@ -30,7 +30,7 @@ var version = "dev"
 
 const (
 	shutdownBudget   = 10 * time.Second
-	syncStaleAfter   = 5 * time.Minute
+	minSyncStale     = 5 * time.Minute
 	skippedLogPeriod = time.Minute
 )
 
@@ -74,7 +74,9 @@ func parseSettings(args []string, getenv func(string) string) (settings, error) 
 
 	var s settings
 	fs.StringVar(&s.url, "url", getenv("BILIS_URL"), "Bilis base URL, e.g. https://bilis.app (BILIS_URL)")
-	fs.StringVar(&s.token, "token", getenv("BILIS_PROBE_TOKEN"), "probe token; prefer the env var, flags show in ps (BILIS_PROBE_TOKEN)")
+	// No default: the flag package prints defaults in its usage text, which would
+	// put the token in the logs on -h or a mistyped flag. The env var is read below.
+	fs.StringVar(&s.token, "token", "", "probe token; prefer the env var, flags show in ps (BILIS_PROBE_TOKEN)")
 	fs.IntVar(&s.concurrency, "concurrency", concurrency, "max in-flight checks (BILIS_PROBE_CONCURRENCY)")
 	fs.BoolVar(&s.allowPrivate, "allow-private", allowPrivate, "allow private, loopback and link-local targets (BILIS_PROBE_ALLOW_PRIVATE)")
 	fs.StringVar(&s.healthAddr, "health-addr", getenv("BILIS_PROBE_HEALTH_ADDR"), "serve GET /healthz on this address, e.g. :8080 (BILIS_PROBE_HEALTH_ADDR)")
@@ -88,6 +90,10 @@ func parseSettings(args []string, getenv func(string) string) (settings, error) 
 	if *showVersion {
 		fmt.Println("bilis-probe", version)
 		os.Exit(0)
+	}
+
+	if s.token == "" {
+		s.token = getenv("BILIS_PROBE_TOKEN")
 	}
 
 	s.url = strings.TrimRight(strings.TrimSpace(s.url), "/")
@@ -167,13 +173,14 @@ func run(s settings, log *slog.Logger) error {
 		}
 	})
 
-	var lastSync atomic.Int64
+	var lastSync, pollInterval atomic.Int64
 
 	poller := &config.Poller{
 		Client: config.NewClient(s.url, s.token, version, apiClient),
 		Log:    log,
 		OnSync: func(at time.Time) { lastSync.Store(at.UnixNano()) },
 		Apply: func(cfg *config.Config) {
+			pollInterval.Store(int64(cfg.Poll()))
 			reporter.SetProbeName(cfg.Probe.Name)
 			added, removed := sched.Apply(cfg.Targets)
 			log.Info("config applied", "probe", cfg.Probe.Name, "region", cfg.Probe.Region,
@@ -198,7 +205,7 @@ func run(s settings, log *slog.Logger) error {
 	if s.healthAddr != "" {
 		health = &http.Server{
 			Addr:              s.healthAddr,
-			Handler:           healthHandler(&lastSync, sched, reporter),
+			Handler:           healthHandler(&lastSync, &pollInterval, sched, reporter),
 			ReadHeaderTimeout: 5 * time.Second,
 		}
 
@@ -266,16 +273,24 @@ type healthStatus struct {
 	SyncStaleSecs int        `json:"sync_stale_after_seconds"`
 }
 
-func healthHandler(lastSync *atomic.Int64, sched *scheduler.Scheduler, reporter *report.Reporter) http.Handler {
+// syncStaleAfter is how old the last config sync may be before /healthz calls
+// the probe stale: three polls, so one missed poll is forgiven, and at least 5 minutes.
+func syncStaleAfter(poll time.Duration) time.Duration {
+	return max(3*poll, minSyncStale)
+}
+
+func healthHandler(lastSync, pollInterval *atomic.Int64, sched *scheduler.Scheduler, reporter *report.Reporter) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		staleAfter := syncStaleAfter(time.Duration(pollInterval.Load()))
+
 		st := healthStatus{
 			Status:        "ok",
 			Version:       version,
 			Targets:       sched.Count(),
 			BufferedRuns:  reporter.Buffered(),
 			SkippedRuns:   sched.Skipped(),
-			SyncStaleSecs: int(syncStaleAfter / time.Second),
+			SyncStaleSecs: int(staleAfter / time.Second),
 		}
 
 		code := http.StatusOK
@@ -285,7 +300,7 @@ func healthHandler(lastSync *atomic.Int64, sched *scheduler.Scheduler, reporter 
 			st.LastSync = &t
 		}
 
-		if st.LastSync == nil || time.Since(*st.LastSync) > syncStaleAfter {
+		if st.LastSync == nil || time.Since(*st.LastSync) > staleAfter {
 			st.Status = "stale"
 			code = http.StatusServiceUnavailable
 		}

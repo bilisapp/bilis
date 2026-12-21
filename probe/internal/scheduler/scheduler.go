@@ -189,8 +189,11 @@ func (s *Scheduler) loop(ctx context.Context, j *job) {
 		now := s.clock.Now()
 
 		next := NextRun(last, iv, j.offset)
-		if next.Before(now) {
-			// Woke up late (suspend, clock jump): skip what was missed.
+		if next.Before(now) || next.Sub(now) > j.target.IntervalDuration()*3/2 {
+			// Woke up late (suspend, clock jumped forward): skip what was missed.
+			// Or the clock jumped back, leaving next far ahead: rejoin the
+			// schedule. A few milliseconds back (NTP slew) must not count, or
+			// the run just dispatched would be repeated.
 			next = NextRun(now, iv, j.offset)
 		}
 

@@ -1,12 +1,15 @@
 package report
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -167,6 +170,33 @@ func TestDropsBatchOn4xx(t *testing.T) {
 
 	if calls != 1 || len(sleeps) != 0 || r.Buffered() != 0 {
 		t.Fatalf("calls=%d sleeps=%v buffered=%d", calls, sleeps, r.Buffered())
+	}
+}
+
+func TestLogsWhyABatchWasRejected(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte("{\n  \"message\": \"Unknown probe token tok.\"}" + strings.Repeat(" x", 5000)))
+	}))
+	defer srv.Close()
+
+	var logs bytes.Buffer
+	r := New(Options{BaseURL: srv.URL, Token: "tok", HTTP: http.DefaultClient, Log: slog.New(slog.NewJSONHandler(&logs, nil))})
+	r.Add(upResult("a"))
+	r.Flush(context.Background())
+
+	var line struct {
+		Status   int    `json:"status"`
+		Response string `json:"response"`
+	}
+	if err := json.Unmarshal(logs.Bytes(), &line); err != nil {
+		t.Fatalf("log = %s: %v", logs.String(), err)
+	}
+	if line.Status != 401 || !strings.HasPrefix(line.Response, `{ "message": "Unknown probe `) {
+		t.Fatalf("line = %+v", line)
+	}
+	if strings.Contains(line.Response, "tok.") || len([]rune(line.Response)) > maxSnippet+1 {
+		t.Fatalf("response not redacted or capped: %q", line.Response)
 	}
 }
 

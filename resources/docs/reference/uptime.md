@@ -16,21 +16,29 @@ click away.
 
 - **Project** — the check belongs to one project; its incidents link to that
   project's logs.
-- **URL** and **method** — any `http://` or `https://` URL. Put credentials in
-  a header, never in the URL.
+- **URL** and **method** — an `http://` or `https://` URL the public internet
+  can reach. The probes refuse loopback, private and link-local addresses; to
+  check something inside your network, see
+  [Checks from your own servers](#checks-from-your-own-servers) (or, if you
+  host the probes yourself, set `BILIS_PROBE_ALLOW_PRIVATE=true` on them). Put
+  credentials in a header, never in the URL.
 - **Headers** — sent with every request. Values are stored encrypted and are
-  never shown again; leave a value blank when editing to keep it.
+  never shown again; leave a value blank when editing to keep it. Pointing
+  the URL at another server asks for the values again, so a stored secret is
+  never sent somewhere new.
 - **Body** — for methods other than `GET` and `HEAD`.
 - **Assertions** (optional) — the response must also:
     - **contain** or **not contain** a piece of text;
     - have a **JSON path** equal to a value (`$.status` = `ok`,
       `$.checks[0].state` = `pass`);
-    - match a **regular expression**;
+    - match a **regular expression** ([RE2](https://github.com/google/re2/wiki/Syntax)
+      syntax: no lookaround and no backreferences);
     - be at least or at most a **size** in bytes.
 - **Interval** — every minute or every five minutes.
 - **Follow redirects** — on by default. Off, a `3xx` answer counts as up.
 
-The probes pick a new or changed check up within a minute. A project cannot
+The probes pick a new or changed check up on their next poll, about a minute
+later. A project cannot
 hold the same exact request twice; there is no limit on how many checks a team
 has.
 
@@ -74,11 +82,13 @@ The check page shows:
 - **Uptime %** over 24 hours, 7, 30 and 90 days, and a bar per day — computed
   from incidents, so it is the share of time the check was not down. An
   incident is dated from the first failed run, not from when it was confirmed. Time
-  before the check existed, or while it is paused, is not counted.
+  before the check existed is not counted, nor is the time since it was paused
+  while it is still paused. Once you resume it, that pause counts as up:
+  past pauses are not recorded.
 - **Response time** per region over the last hour to 30 days (results are kept
   for 30 days), with failed runs marked.
-- The **latest run** from each region.
-- The **incident** history: when, for how long, why, from which regions, and
+- The **latest run** from each region in the last 7 days.
+- The **incident** history (the latest 50): when, for how long, why, from which regions, and
   a link to the project's logs over that window.
 
 ## Pausing and muting

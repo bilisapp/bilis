@@ -16,14 +16,17 @@ var blockedPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("192.0.0.0/24"),  // IETF protocol assignments
 	netip.MustParsePrefix("198.18.0.0/15"), // benchmarking
 	netip.MustParsePrefix("240.0.0.0/4"),   // reserved, incl. broadcast
+	// Local-use NAT64 (RFC 8215). Refused whole: where the IPv4 address sits
+	// depends on the prefix length the network chose, which we cannot know.
+	netip.MustParsePrefix("64:ff9b:1::/48"),
 }
 
 var nat64 = netip.MustParsePrefix("64:ff9b::/96")
 
 // Disallowed reports whether a probe without allow-private must refuse addr:
 // loopback, private (RFC 1918, fc00::/7), link-local (incl. 169.254.169.254),
-// unspecified, multicast, CGNAT and a few reserved ranges. IPv4-mapped and
-// NAT64 addresses are judged by the IPv4 address they carry.
+// unspecified, multicast, CGNAT, local-use NAT64 and a few reserved ranges.
+// IPv4-mapped and well-known-prefix NAT64 addresses are judged by the IPv4 address they carry.
 func Disallowed(addr netip.Addr) bool {
 	if !addr.IsValid() {
 		return true

@@ -118,6 +118,8 @@ export type UptimeAgentCheck = {
 /** Deferred on the list. */
 export type UptimeAgentChecks = {
     checks: UptimeAgentCheck[];
+    /** There are more than the list shows. */
+    truncated: boolean;
     unavailable: boolean;
 };
 
@@ -176,7 +178,14 @@ export type UptimeResponseTimes = {
     from: string;
     to: string;
     regions: UptimeRegionSeries[];
-    latest: UptimeRegionRun[];
+    unavailable: boolean;
+};
+
+/** Deferred on the check page, independent of the chart's range. */
+export type UptimeLatestRuns = {
+    /** How many days back a latest run was looked for. */
+    days: number;
+    regions: UptimeRegionRun[];
     unavailable: boolean;
 };
 

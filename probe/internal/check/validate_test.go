@@ -15,7 +15,7 @@ func jp(path, value string) config.Validation {
 
 func TestValidate(t *testing.T) {
 	body := []byte(`{"status":"ok","version":"v12","count":3,"ratio":1.50,"live":true,"none":null,` +
-		`"items":[{"name":"a"},{"name":"b","tags":["x","y"]}],"odd key":{"k":"v"},"obj":{"a":1}}`)
+		`"items":[{"name":"a"},{"name":"b","tags":["x","y"]}],"odd key":{"k":"v"},"obj":{"a":1},"q":{"x":"a&b<c>","y":[1,2]}}`)
 
 	cases := []struct {
 		name     string
@@ -47,6 +47,10 @@ func TestValidate(t *testing.T) {
 		{"json double-quoted key", []config.Validation{jp(`$["odd key"]["k"]`, "v")}, "", ""},
 		{"json no dollar", []config.Validation{jp("status", "ok")}, "", ""},
 		{"json object", []config.Validation{jp("$.obj", `{"a":1}`)}, "", ""},
+		{"json object ignores spacing and key order", []config.Validation{jp("$.q", `{ "y": [1, 2], "x": "a&b<c>" }`)}, "", ""},
+		{"json array ignores spacing", []config.Validation{jp("$.q.y", "[1, 2]")}, "", ""},
+		{"json array keeps order", []config.Validation{jp("$.q.y", "[2,1]")}, "json_path", `$.q.y is "[1,2]"`},
+		{"json object against text", []config.Validation{jp("$.q", "nope")}, "json_path", `a&b<c>`},
 		{"json mismatch", []config.Validation{jp("$.status", "down")}, "json_path", `$.status is "ok", expected "down"`},
 		{"json missing", []config.Validation{jp("$.nope", "x")}, "json_path", "$.nope not found"},
 		{"json index out of range", []config.Validation{jp("$.items[5].name", "x")}, "json_path", "not found"},
@@ -80,6 +84,35 @@ func TestValidateJSONPathOnNonJSON(t *testing.T) {
 	f := Validate([]byte("<html>"), 6, []config.Validation{jp("$.status", "ok")})
 	if f == nil || f.Message != "body is not valid JSON" {
 		t.Fatalf("got %+v", f)
+	}
+}
+
+func TestValidateJSONPathRejectsTrailingData(t *testing.T) {
+	vs := []config.Validation{jp("$.status", "ok")}
+
+	for _, body := range []string{`{"status":"ok"}garbage`, `{"status":"ok"} {"status":"ok"}`, `{"status":"ok"}}`} {
+		if f := Validate([]byte(body), int64(len(body)), vs); f == nil || f.Message != "body is not valid JSON" {
+			t.Errorf("%s: got %+v", body, f)
+		}
+	}
+
+	if f := Validate([]byte("{\"status\":\"ok\"}\r\n \t"), 20, vs); f != nil {
+		t.Errorf("trailing whitespace: got %+v", f)
+	}
+}
+
+func TestValidateJSONPathOnBodyOverTheLimit(t *testing.T) {
+	vs := []config.Validation{jp("$.status", "ok")}
+
+	cases := map[string]string{
+		`{"status":"ok","rest":"cut he`: "body is larger than 5 MiB, cannot read JSON",
+		"<html><body>":                  "body is not valid JSON",
+	}
+
+	for kept, want := range cases {
+		if f := Validate([]byte(kept), MaxBody+1, vs); f == nil || f.Message != want {
+			t.Errorf("%s: got %+v, want %q", kept, f, want)
+		}
 	}
 }
 

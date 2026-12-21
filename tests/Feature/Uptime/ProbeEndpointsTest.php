@@ -8,6 +8,7 @@ use App\Services\Uptime\ProbeTargets;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 
 const PROBE_TOKEN = 'bilisprobe_eu1-test-token';
@@ -296,6 +297,57 @@ describe('POST /api/v1/probe/metrics', function () {
         postProbeResults(probeExport([['key' => $check->target_key]]))
             ->assertStatus(503)
             ->assertHeader('Retry-After', '5');
+    });
+
+    it('answers 503 with Retry-After when the check lookup cannot reach the database', function () {
+        Http::fake();
+        $key = UptimeCheck::factory()->create()->target_key;
+        Schema::drop('uptime_checks');
+
+        postProbeResults(probeExport([['key' => $key]]))
+            ->assertStatus(503)
+            ->assertHeader('Retry-After', '5');
+
+        Http::assertNothingSent();
+    });
+
+    it('stores no metric but the two a probe reports', function () {
+        Http::fake(['127.0.0.1:8123/*' => Http::response('')]);
+
+        $check = UptimeCheck::factory()->create();
+        $export = probeExport([['key' => $check->target_key]]);
+        $metric = $export['resourceMetrics'][0]['scopeMetrics'][0]['metrics'][0];
+        $export['resourceMetrics'][0]['scopeMetrics'][0]['metrics'][] = [...$metric, 'name' => 'orders.revenue'];
+        $export['resourceMetrics'][0]['scopeMetrics'][0]['metrics'][] = [
+            'name' => 'httpcheck.status',
+            'sum' => ['aggregationTemporality' => 2, 'dataPoints' => $metric['gauge']['dataPoints']],
+        ];
+
+        postProbeResults($export)
+            ->assertOk()
+            ->assertJsonPath('partialSuccess.rejectedDataPoints', 2)
+            ->assertJsonPath('partialSuccess.errorMessage', 'Some data points were not a probe result for a known target and were skipped.');
+
+        expect(array_column(insertedGauges(), 'MetricName'))->toBe(['httpcheck.duration']);
+    });
+
+    it('counts a canary run once when the probe re-sends a batch that got a 503', function () {
+        Http::fake(['127.0.0.1:8123/*' => Http::response('Code: 202. DB::Exception: Too many simultaneous queries', 503)]);
+
+        $at = 1_800_000_000;
+        $canary = fn (string $url): string => ProbeTargets::canaryKey($url);
+        $batch = probeExport([
+            ['key' => UptimeCheck::factory()->create()->target_key],
+            ['key' => $canary('https://a.example'), 'result' => 'down', 'cause' => 'transport', 'status' => null],
+        ], $at);
+
+        postProbeResults($batch)->assertStatus(503);
+        postProbeResults($batch)->assertStatus(503);
+
+        // One failed, one passed: a tie, not a majority — unless the retry counted twice.
+        postProbeResults(probeExport([['key' => $canary('https://b.example')]], $at))->assertOk();
+
+        expect(app(ProbeStatus::class)->canariesFailed('eu-west', $at))->toBeFalse();
     });
 
     it('refuses a project API key', function () {

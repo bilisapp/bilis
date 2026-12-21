@@ -34,7 +34,8 @@ class ProbeStatus
     {
         $value = $this->cache->get($this->seenKey($probeName));
 
-        return is_int($value) ? $value : null;
+        // Redis hands a stored number back as a numeric string.
+        return is_numeric($value) ? (int) $value : null;
     }
 
     /**
@@ -43,9 +44,17 @@ class ProbeStatus
      * Two atomic counters, never read-modify-write: several ingest workers
      * record the same minute at once, and a lost update here would decide
      * whether a region's votes count.
+     *
+     * A probe re-sends a batch Bilis could not store, so each run is counted
+     * once: `$run` identifies it (probe, canary and time) and a second sight
+     * of it changes nothing.
      */
-    public function canary(string $region, int $at, bool $passed): void
+    public function canary(string $region, int $at, bool $passed, string $run): void
     {
+        if (! $this->cache->add('uptime:canary-run:'.hash('xxh128', $run), 1, self::TTL_SECONDS)) {
+            return;
+        }
+
         $key = $this->canaryKey($region, $at - ($at % 60), $passed);
 
         $this->cache->add($key, 0, self::TTL_SECONDS);

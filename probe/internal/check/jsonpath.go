@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
+	"reflect"
 	"strconv"
 	"strings"
 )
@@ -15,7 +17,10 @@ type pathStep struct {
 	isIndex bool
 }
 
-var errBadPath = errors.New("unsupported json_path")
+var (
+	errBadPath      = errors.New("unsupported json_path")
+	errTrailingData = errors.New("data after the JSON document")
+)
 
 // parsePath accepts the subset $.a.b[0].c, $['a'], $["a"] and $.a[2]. A path
 // without the leading $ is read as if it had one.
@@ -150,16 +155,34 @@ func render(v any) string {
 	case nil:
 		return "null"
 	default:
-		b, err := json.Marshal(x)
-		if err != nil {
+		var b strings.Builder
+
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+
+		if err := enc.Encode(x); err != nil {
 			return ""
 		}
 
-		return string(b)
+		return strings.TrimSuffix(b.String(), "\n")
 	}
 }
 
-// decodeJSON decodes body keeping numbers as their original text.
+// matches compares a found value with the validation's value: an object or
+// array as JSON, so spacing, key order and escaping do not matter; a scalar by
+// its exact text.
+func matches(found any, want string) bool {
+	switch found.(type) {
+	case map[string]any, []any:
+		expected, err := decodeJSON([]byte(want))
+
+		return err == nil && reflect.DeepEqual(found, expected)
+	default:
+		return render(found) == want
+	}
+}
+
+// decodeJSON decodes body, which must be exactly one JSON document, keeping numbers as their original text.
 func decodeJSON(body []byte) (any, error) {
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.UseNumber()
@@ -167,6 +190,10 @@ func decodeJSON(body []byte) (any, error) {
 	var doc any
 	if err := dec.Decode(&doc); err != nil {
 		return nil, err
+	}
+
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errTrailingData
 	}
 
 	return doc, nil

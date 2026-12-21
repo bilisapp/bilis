@@ -20,6 +20,9 @@ use App\Enums\UptimeState;
  *   **degraded** = any voting region's latest run failed, short of that.
  *   **up** otherwise. Fewer than `$quorum` voting regions → **unknown**.
  *
+ * A down verdict carries `failingSince`: the earliest failed run of the
+ * unbroken streak that made it, as far back as the runs given reach.
+ *
  * Two runs of one region at the same second (two probes on one shard) count
  * as one, passing if either passed: a disagreement inside a region is the
  * probe's problem, not the site's.
@@ -68,7 +71,8 @@ final class UptimeStateMachine
 
             if (isset($runs[1]) && ! $runs[1]['up'] && $runs[1]['at'] >= $pairAfter) {
                 $failingTwice[] = $region;
-                $failingSince = min($failingSince ?? $runs[1]['at'], $runs[1]['at']);
+                $streakStart = $this->streakStart($runs, $interval);
+                $failingSince = min($failingSince ?? $streakStart, $streakStart);
             }
         }
 
@@ -83,6 +87,27 @@ final class UptimeStateMachine
         };
 
         return $this->verdict($state, $failingLatest, $voting, $latestRuns, $state === UptimeState::Down ? $failingSince : null);
+    }
+
+    /**
+     * When the newest run's unbroken streak of failures began: back until a
+     * run that passed, or a gap too wide to say nothing passed inside it.
+     *
+     * @param  list<Run>  $runs  counted runs, newest first, the newest failed
+     */
+    private function streakStart(array $runs, int $interval): int
+    {
+        $start = $runs[0]['at'];
+
+        foreach (array_slice($runs, 1) as $run) {
+            if ($run['up'] || $start - $run['at'] > $interval + self::GRACE_SECONDS) {
+                break;
+            }
+
+            $start = $run['at'];
+        }
+
+        return $start;
     }
 
     /**

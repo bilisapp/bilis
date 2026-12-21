@@ -20,8 +20,8 @@ use App\Services\Ingest\OtlpMetricsMapper;
  * `ServiceName` / `service.name` = `uptime`, `probe.region` and `probe.name`
  * from the token, `uptime.check_id` from the lookup. A canary's result is
  * recorded in {@see ProbeStatus} and never stored as a row. A point for an
- * unknown target, or of any type but a gauge, is rejected and counted —
- * never a 400.
+ * unknown target, or of any metric but the two gauges a probe reports, is
+ * rejected and counted — never a 400.
  */
 class ProbeResultFanOut
 {
@@ -30,6 +30,12 @@ class ProbeResultFanOut
     public const DURATION_METRIC = 'httpcheck.duration';
 
     public const TLS_METRIC = 'httpcheck.tls.cert_remaining';
+
+    /**
+     * Everything a probe reports. Rows are written into customers' projects,
+     * so nothing else a probe sends may become one.
+     */
+    private const METRICS = [self::DURATION_METRIC, self::TLS_METRIC];
 
     public function __construct(private readonly ProbeStatus $status) {}
 
@@ -43,7 +49,8 @@ class ProbeResultFanOut
 
         foreach ($mapped->rows as $table => $rows) {
             if ($table === OtlpMetricsMapper::TABLE_GAUGE) {
-                $gauges = $rows;
+                $gauges = array_values(array_filter($rows, fn (array $row): bool => in_array($row['MetricName'], self::METRICS, true)));
+                $rejected += count($rows) - count($gauges);
             } else {
                 $rejected += count($rows);
             }
@@ -68,8 +75,9 @@ class ProbeResultFanOut
             $key = $this->targetKey($row);
 
             if (str_starts_with($key, ProbeTargets::CANARY_PREFIX)) {
-                if (($row['MetricName'] ?? null) === self::DURATION_METRIC) {
-                    $this->status->canary($probe->region, $this->time($row) ?? $now, $this->passed($row));
+                if ($row['MetricName'] === self::DURATION_METRIC) {
+                    $at = $this->time($row) ?? $now;
+                    $this->status->canary($probe->region, $at, $this->passed($row), "{$probe->name}|{$key}|{$at}");
                 }
 
                 continue;
@@ -91,7 +99,7 @@ class ProbeResultFanOut
         return new MappedMetrics(
             rows: $out === [] ? [] : [OtlpMetricsMapper::TABLE_GAUGE => $out],
             rejected: $rejected,
-            errorMessage: $mapped->errorMessage ?? ($rejected > $mapped->rejected ? 'Some data points named no known target and were skipped.' : null),
+            errorMessage: $mapped->errorMessage ?? ($rejected > $mapped->rejected ? 'Some data points were not a probe result for a known target and were skipped.' : null),
         );
     }
 

@@ -4,6 +4,8 @@ use App\Services\Uptime\ProbeStatus;
 use App\Services\Uptime\UptimeHeartbeat;
 use App\Services\Uptime\UptimeProbe;
 use App\Services\Uptime\UptimeProbes;
+use Illuminate\Cache\ArrayStore;
+use Illuminate\Cache\Repository;
 
 beforeEach(function () {
     config([
@@ -69,4 +71,54 @@ it('names a region whose shards leave targets unchecked', function () {
         'eu-west' => 'no probe runs shard 1 of 3',
         'us-east' => 'its probes disagree on the number of shards (2, 4)',
     ]);
+});
+
+it('reads a last-seen time the way Redis returns it, as a numeric string', function () {
+    $cache = new Repository(new class extends ArrayStore
+    {
+        public function get($key): mixed
+        {
+            $value = parent::get($key);
+
+            return is_int($value) ? (string) $value : $value;
+        }
+    });
+    $status = new ProbeStatus($cache);
+    $status->seen(new UptimeProbe('eu-1', 'eu-west', 0, 1, str_repeat('a', 64)), 1_800_000_000);
+
+    expect($status->lastSeen('eu-1'))->toBe(1_800_000_000)
+        ->and($status->lastSeen('eu-2'))->toBeNull();
+});
+
+it('keeps the first of two probes sharing a name and reports the other\'s region', function () {
+    config(['uptime.probes' => [
+        ['name' => 'eu-1', 'region' => 'eu-west', 'shard' => 0, 'shards' => 1, 'token_hash' => hash('sha256', 'first')],
+        ['name' => 'eu-1', 'region' => 'us-east', 'shard' => 0, 'shards' => 1, 'token_hash' => hash('sha256', 'second')],
+    ]]);
+    $probes = app(UptimeProbes::class);
+
+    expect($probes->regions())->toBe(['eu-west'])
+        ->and($probes->findByToken('first')?->region)->toBe('eu-west')
+        ->and($probes->findByToken('second'))->toBeNull()
+        ->and($probes->coverageProblems())->toBe([
+            'us-east' => 'the probe name eu-1 is used more than once, and only its first entry counts',
+        ]);
+});
+
+it('drops a configured probe whose token hash is not sha256 hex', function () {
+    $previous = $_SERVER['BILIS_UPTIME_PROBES'] ?? null;
+    $_SERVER['BILIS_UPTIME_PROBES'] = 'eu-1:eu-west:0:1:'.str_repeat('z', 64).',us-1:us-east:0:1:'.str_repeat('A', 64);
+
+    try {
+        $probes = (require config_path('uptime.php'))['probes'];
+    } finally {
+        if ($previous === null) {
+            unset($_SERVER['BILIS_UPTIME_PROBES']);
+        } else {
+            $_SERVER['BILIS_UPTIME_PROBES'] = $previous;
+        }
+    }
+
+    expect(array_column($probes, 'name'))->toBe(['us-1'])
+        ->and($probes[0]['token_hash'])->toBe(str_repeat('a', 64));
 });

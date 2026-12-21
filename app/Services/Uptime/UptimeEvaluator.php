@@ -13,6 +13,7 @@ use App\Services\Metrics\MetricQuery;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -20,7 +21,7 @@ use Illuminate\Support\Str;
  * One `uptime:evaluate` tick (specs/uptime.md, "Evaluator", "Incidents",
  * "Notifications").
  *
- * One ClickHouse read for every enabled check ({@see MetricQuery::uptimeRuns()}),
+ * One ClickHouse read per batch of enabled checks ({@see MetricQuery::uptimeRuns()}),
  * then per check: the pure {@see UptimeStateMachine}, the check's new state,
  * an incident opened on the way into `down` and closed on the way back to
  * `up`, and alert events — `uptime_down`, `uptime_recovered`,
@@ -84,8 +85,8 @@ class UptimeEvaluator
         $quorum = $this->probes->quorum();
         $this->gateMemo = [];
 
-        foreach ($this->batches() as [$projectIds, $checkCount]) {
-            $runs = $this->metrics->uptimeRuns(array_map('strval', $projectIds), $from, $to);
+        foreach ($this->batches() as [$projectIds, $checkCount, $idRange]) {
+            $runs = $this->metrics->uptimeRuns(array_map('strval', $projectIds), $from, $to, $idRange);
 
             if ($runs === null) {
                 $result['skipped'] = true;
@@ -94,7 +95,7 @@ class UptimeEvaluator
                 continue;
             }
 
-            $this->judgeBatch($projectIds, $runs, $quorum, $now, $result);
+            $this->judgeBatch($projectIds, $idRange, $runs, $quorum, $now, $result);
         }
 
         $this->heartbeat->beat($now->getTimestamp(), $result['checks'], $result['unread']);
@@ -105,9 +106,10 @@ class UptimeEvaluator
     /**
      * Enabled checks grouped into reads: whole projects, packed until a batch
      * holds about as many checks as one read can return rows for across every
-     * region. A project larger than that is a batch of its own.
+     * region. A project larger than that is split into ranges of check ids —
+     * a range, not a list, because it travels as query parameters.
      *
-     * @return list<array{0: list<int>, 1: int}> project ids, and the checks they hold
+     * @return list<array{0: list<int>, 1: int, 2: array{0: int, 1: int}|null}> project ids, the checks they hold, and the first and last check id when it is one part of a project
      */
     private function batches(): array
     {
@@ -131,8 +133,14 @@ class UptimeEvaluator
         foreach ($counts as $projectId => $checks) {
             $checks = (int) $checks;
 
+            if ($checks > $budget) {
+                array_push($batches, ...$this->splitProject((int) $projectId, $budget));
+
+                continue;
+            }
+
             if ($ids !== [] && ($size + $checks > $budget || count($ids) >= self::PROJECTS_PER_READ)) {
-                $batches[] = [$ids, $size];
+                $batches[] = [$ids, $size, null];
                 [$ids, $size] = [[], 0];
             }
 
@@ -141,25 +149,48 @@ class UptimeEvaluator
         }
 
         if ($ids !== []) {
-            $batches[] = [$ids, $size];
+            $batches[] = [$ids, $size, null];
         }
 
         return $batches;
     }
 
     /**
+     * One oversized project's enabled checks, `$budget` at a time.
+     *
+     * @return list<array{0: list<int>, 1: int, 2: array{0: int, 1: int}}>
+     */
+    private function splitProject(int $projectId, int $budget): array
+    {
+        return array_values(UptimeCheck::query()
+            ->where('enabled', true)
+            ->where('project_id', $projectId)
+            ->orderBy('id')
+            ->toBase()
+            ->pluck('id')
+            ->chunk($budget)
+            ->map(fn (Collection $ids): array => [[$projectId], $ids->count(), [(int) $ids->first(), (int) $ids->last()]])
+            ->all());
+    }
+
+    /**
      * Judge the enabled checks of one batch of projects from its read.
      *
+     * A run is matched on its project as well as its check: anyone can send a
+     * metric carrying another team's `uptime.check_id` with their own API key,
+     * and only the project on the row says who wrote it.
+     *
      * @param  list<int>  $projectIds
-     * @param  list<array{checkId: int, region: string, runs: list<array{at: int, up: bool, cause: string, status: int|null, error: string, ms: float}>, tlsRemaining: float|null}>  $runs
+     * @param  array{0: int, 1: int}|null  $idRange
+     * @param  list<array{projectId: int, checkId: int, region: string, runs: list<array{at: int, up: bool, cause: string, status: int|null, error: string, ms: float}>, tlsRemaining: float|null}>  $runs
      * @param  array{checks: int, changed: int, events: int, skipped: bool, unread: int}  $result
      */
-    private function judgeBatch(array $projectIds, array $runs, int $quorum, CarbonImmutable $now, array &$result): void
+    private function judgeBatch(array $projectIds, ?array $idRange, array $runs, int $quorum, CarbonImmutable $now, array &$result): void
     {
         $byCheck = [];
 
         foreach ($runs as $row) {
-            $byCheck[$row['checkId']][$row['region']] = $row;
+            $byCheck[$row['projectId']][$row['checkId']][$row['region']] = $row;
         }
 
         $gate = $this->canaryGate($runs);
@@ -167,6 +198,7 @@ class UptimeEvaluator
         UptimeCheck::query()
             ->where('enabled', true)
             ->whereIn('project_id', $projectIds)
+            ->when($idRange !== null, fn ($query) => $query->whereBetween('id', $idRange))
             ->with(['project:id,team_id,slug,name', 'openIncident'])
             ->chunkById(self::CHUNK, function ($checks) use ($byCheck, $quorum, $gate, $now, &$result): void {
                 $eventIds = [];
@@ -175,7 +207,7 @@ class UptimeEvaluator
                     foreach ($checks as $check) {
                         /** @var UptimeCheck $check */
                         $result['checks']++;
-                        $regions = $byCheck[$check->id] ?? [];
+                        $regions = $byCheck[$check->project_id][$check->id] ?? [];
 
                         $verdict = $this->machine->judge(
                             array_map(fn (array $row): array => $row['runs'], $regions),
@@ -248,6 +280,7 @@ class UptimeEvaluator
             $eventIds[] = $this->record($check, AlertEventType::UptimeDown, "uptime:{$check->id}:{$incident->id}:down", $now, [
                 ...$this->checkContext($check),
                 'incident_id' => $incident->id,
+                'started_at' => $incident->started_at->clone()->utc()->toIso8601ZuluString(),
                 'state' => 'down',
                 'cause' => $incident->cause->value,
                 'regions' => $verdict->failingRegions,

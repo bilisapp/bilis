@@ -138,7 +138,7 @@ func (r *Runner) Run(parent context.Context, t config.Target, scheduled time.Tim
 	client := &http.Client{Transport: r.transport, CheckRedirect: redirectPolicy(t.FollowRedirects)}
 
 	start := time.Now()
-	body, size, resp, err := r.fetch(client, req)
+	body, size, resp, err := r.fetch(client, req, needsBody(t.Validations))
 	elapsed := msSince(start)
 
 	if parent.Err() != nil {
@@ -165,7 +165,7 @@ func (r *Runner) Run(parent context.Context, t config.Target, scheduled time.Tim
 	}
 
 	switch {
-	case resp.StatusCode < 200 || resp.StatusCode > 399:
+	case !statusOK(resp.StatusCode):
 		res.Outcome, res.Cause = Down, CauseStatus
 		res.ErrorMessage = fmt.Sprintf("HTTP %d", resp.StatusCode)
 	default:
@@ -181,9 +181,14 @@ func (r *Runner) Run(parent context.Context, t config.Target, scheduled time.Tim
 	return res
 }
 
-// fetch sends req and reads the body: the first MaxBody bytes are kept, the
-// rest is counted and discarded, up to MaxRead in all.
-func (r *Runner) fetch(client *http.Client, req *http.Request) ([]byte, int64, *http.Response, error) {
+func statusOK(code int) bool {
+	return code >= 200 && code <= 399
+}
+
+// fetch sends req and reads the body up to MaxRead, returning its size. The
+// first MaxBody bytes are kept only when keepBody asks for them and the status
+// lets validations run; everything else is counted and discarded.
+func (r *Runner) fetch(client *http.Client, req *http.Request, keepBody bool) ([]byte, int64, *http.Response, error) {
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, nil, err
@@ -191,12 +196,16 @@ func (r *Runner) fetch(client *http.Client, req *http.Request) ([]byte, int64, *
 
 	defer func() { _ = resp.Body.Close() }()
 
-	body, err := io.ReadAll(io.LimitReader(resp.Body, MaxBody))
-	if err != nil {
-		return nil, 0, nil, err
+	var body []byte
+
+	if keepBody && statusOK(resp.StatusCode) {
+		body, err = io.ReadAll(io.LimitReader(resp.Body, MaxBody))
+		if err != nil {
+			return nil, 0, nil, err
+		}
 	}
 
-	rest, err := io.Copy(io.Discard, io.LimitReader(resp.Body, MaxRead-MaxBody))
+	rest, err := io.Copy(io.Discard, io.LimitReader(resp.Body, MaxRead-int64(len(body))))
 	if err != nil {
 		return nil, 0, nil, err
 	}

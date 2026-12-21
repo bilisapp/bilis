@@ -248,7 +248,8 @@ Route::prefix('{current_team}')
         /*
          * Uptime checks (specs/uptime.md). `{uptimeCheck}` is an id bound
          * through its project's team in `AppServiceProvider`, so another
-         * team's check is a 404; `create` sits before it for readability only.
+         * team's check is a 404. `uptime/create` must stay above
+         * `uptime/{uptimeCheck}`, which would otherwise match it and 404.
          */
         Route::get('uptime', [UptimeController::class, 'index'])->name('uptime.index');
         Route::get('uptime/create', [UptimeController::class, 'create'])->name('uptime.create');

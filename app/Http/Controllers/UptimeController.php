@@ -62,6 +62,12 @@ class UptimeController extends Controller
      */
     private const INCIDENT_LIMIT = 50;
 
+    /**
+     * How far back a region's latest run is looked for, whatever range the
+     * chart shows.
+     */
+    private const LATEST_RUN_DAYS = 7;
+
     public function __construct(
         private readonly UptimeStats $stats,
         private readonly UptimeProbes $probes,
@@ -125,6 +131,7 @@ class UptimeController extends Controller
                         'projectName' => $projectNames[$check['projectId']] ?? '',
                         'lastSeen' => CarbonImmutable::createFromTimestampUTC($check['lastSeen'])->toIso8601ZuluString(),
                     ], $result['checks']),
+                    'truncated' => $result['truncated'],
                     'unavailable' => $result['unavailable'],
                 ];
             }),
@@ -162,7 +169,7 @@ class UptimeController extends Controller
         return Inertia::render('uptime/Show', [
             'check' => [
                 ...$this->summary($uptimeCheck, $now),
-                'headerNames' => array_keys($uptimeCheck->headers ?? []),
+                'headerNames' => self::headerNames($uptimeCheck),
                 'hasBody' => (string) $uptimeCheck->body !== '',
                 'validations' => $uptimeCheck->validations,
                 'followRedirects' => $uptimeCheck->follow_redirects,
@@ -170,6 +177,10 @@ class UptimeController extends Controller
             'uptime' => $this->stats->percentages($uptimeCheck, $incidents, self::UPTIME_WINDOWS, $now),
             'daily' => $this->stats->daily($uptimeCheck, $incidents, 90, $now),
             'incidents' => $listed->map(fn (UptimeIncident $incident): array => $this->incidentSummary($incident, $uptimeCheck, $team, $now))->all(),
+            // The list stops at INCIDENT_LIMIT; the count does not.
+            'incidentCount' => $listed->count() < self::INCIDENT_LIMIT
+                ? $listed->count()
+                : UptimeIncident::query()->where('uptime_check_id', $uptimeCheck->id)->count(),
             'probes' => $this->probeSummary($now),
             'range' => $range,
             'ranges' => array_keys(self::CHART_RANGES),
@@ -187,11 +198,19 @@ class UptimeController extends Controller
                         'points' => $series['points'],
                         'failures' => $series['failures'],
                     ], array_keys($result['regions']), $result['regions']),
-                    'latest' => array_map(fn (string $region, array $run): array => [
+                    'unavailable' => $result['unavailable'],
+                ];
+            }),
+            'latestRuns' => Inertia::defer(function () use ($metrics, $projectIds, $uptimeCheck, $now): array {
+                $result = $metrics->uptimeLatestRuns($projectIds, $uptimeCheck->id, Carbon::instance($now->subDays(self::LATEST_RUN_DAYS)), Carbon::instance($now));
+
+                return [
+                    'days' => self::LATEST_RUN_DAYS,
+                    'regions' => array_map(fn (string $region, array $run): array => [
                         'region' => $region,
                         ...$run,
                         'at' => CarbonImmutable::createFromTimestampUTC($run['at'])->toIso8601ZuluString(),
-                    ], array_keys($result['latest']), $result['latest']),
+                    ], array_keys($result['regions']), $result['regions']),
                     'unavailable' => $result['unavailable'],
                 ];
             }),
@@ -247,7 +266,7 @@ class UptimeController extends Controller
                 'name' => $uptimeCheck->name,
                 'url' => $uptimeCheck->url,
                 'method' => $uptimeCheck->method,
-                'headerNames' => array_keys($uptimeCheck->headers ?? []),
+                'headerNames' => self::headerNames($uptimeCheck),
                 'body' => (string) $uptimeCheck->body,
                 'validations' => $uptimeCheck->validations,
                 'interval' => $uptimeCheck->interval,
@@ -454,6 +473,7 @@ class UptimeController extends Controller
     private function fill(UptimeCheck $check, SaveUptimeCheckRequest $request): void
     {
         $method = (string) $request->validated('method');
+        $body = (string) $request->validated('body');
 
         $check->fill([
             'project_id' => (int) $request->validated('project_id'),
@@ -461,11 +481,22 @@ class UptimeController extends Controller
             'url' => trim((string) $request->validated('url')),
             'method' => $method,
             'headers' => $request->headers($check->exists ? ($check->headers ?? []) : []),
-            'body' => in_array($method, ['GET', 'HEAD'], true) ? null : ($request->validated('body') ?: null),
+            'body' => $body === '' || in_array($method, ['GET', 'HEAD'], true) ? null : $body,
             'validations' => $request->validations(),
             'interval' => (int) $request->validated('interval'),
             'follow_redirects' => (bool) $request->validated('follow_redirects', true),
         ]);
+    }
+
+    /**
+     * The names of the headers a check sends. PHP turns a name that is all
+     * digits into an integer key, so each is made a string again.
+     *
+     * @return list<string>
+     */
+    private static function headerNames(UptimeCheck $check): array
+    {
+        return array_map('strval', array_keys($check->headers ?? []));
     }
 
     /**

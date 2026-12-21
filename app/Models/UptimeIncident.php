@@ -47,7 +47,7 @@ class UptimeIncident extends Model
     {
         $end = $this->ended_at ?? $now ?? now();
 
-        return max(0, (int) $this->started_at->diffInSeconds($end, true));
+        return max(0, (int) $this->started_at->diffInSeconds($end, false));
     }
 
     /**

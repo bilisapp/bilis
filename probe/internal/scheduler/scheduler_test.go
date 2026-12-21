@@ -64,6 +64,18 @@ func (f *fakeClock) Advance(d time.Duration) {
 	f.waiters = kept
 }
 
+// Jump moves the wall clock without letting time pass: like real timers,
+// pending waiters keep their remaining duration.
+func (f *fakeClock) Jump(d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	f.now = f.now.Add(d)
+	for i := range f.waiters {
+		f.waiters[i].at = f.waiters[i].at.Add(d)
+	}
+}
+
 func (f *fakeClock) pending() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -166,6 +178,54 @@ func TestRunsAtStableOffset(t *testing.T) {
 	s.Stop(context.Background())
 }
 
+func TestResyncsAfterTheClockJumpsBack(t *testing.T) {
+	clock, due := startOneSecondBefore("k1", 30)
+
+	runs := make(chan time.Time, 10)
+	s := New(clock, 4, func(_ context.Context, _ config.Target, scheduled time.Time) { runs <- scheduled })
+	defer s.Stop(context.Background())
+
+	s.Apply([]config.Target{tgt("k1")})
+	eventually(t, "loop to wait", func() bool { return clock.pending() == 1 })
+
+	clock.Jump(-time.Hour)
+	clock.Advance(time.Second)
+	<-runs
+	eventually(t, "loop to wait again", func() bool { return clock.pending() == 1 })
+
+	clock.Advance(30 * time.Second)
+
+	select {
+	case got := <-runs:
+		if want := due.Add(-time.Hour + 30*time.Second); !got.Equal(want) {
+			t.Fatalf("run scheduled %v, want %v", got, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the target went quiet after the clock jumped back")
+	}
+}
+
+func TestSmallClockCorrectionDoesNotRepeatARun(t *testing.T) {
+	clock, due := startOneSecondBefore("k1", 30)
+
+	runs := make(chan time.Time, 10)
+	s := New(clock, 4, func(_ context.Context, _ config.Target, scheduled time.Time) { runs <- scheduled })
+	defer s.Stop(context.Background())
+
+	s.Apply([]config.Target{tgt("k1")})
+	eventually(t, "loop to wait", func() bool { return clock.pending() == 1 })
+
+	clock.Jump(-100 * time.Millisecond)
+	clock.Advance(time.Second)
+	<-runs
+	eventually(t, "loop to wait again", func() bool { return clock.pending() == 1 })
+
+	clock.Advance(30*time.Second + 100*time.Millisecond)
+	if got := <-runs; !got.Equal(due.Add(30 * time.Second)) {
+		t.Fatalf("second run scheduled %v, want %v", got, due.Add(30*time.Second))
+	}
+}
+
 func TestSkipsRunStillInFlight(t *testing.T) {
 	clock, _ := startOneSecondBefore("k1", 30)
 
@@ -265,10 +325,23 @@ func TestRemovedTargetStopsRunning(t *testing.T) {
 	eventually(t, "loop to wait", func() bool { return clock.pending() == 1 })
 
 	s.Apply(nil)
-	s.Stop(context.Background())
+	defer s.Stop(context.Background())
+
+	// The scheduler is still running: only Apply can have ended this loop.
+	ended := make(chan struct{})
+	go func() {
+		s.loops.Wait()
+		close(ended)
+	}()
+
+	select {
+	case <-ended:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the removed target's loop is still running")
+	}
 
 	clock.Advance(time.Minute)
-	time.Sleep(20 * time.Millisecond)
+	s.inFlight.Wait()
 
 	if calls.Load() != 0 {
 		t.Fatalf("removed target ran %d times", calls.Load())

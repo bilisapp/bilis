@@ -52,6 +52,7 @@ import type {
     UptimeCheckDetail,
     UptimeDailyBar,
     UptimeIncident,
+    UptimeLatestRuns,
     UptimeMuteDuration,
     UptimeProbes,
     UptimeResponseTimes,
@@ -70,15 +71,19 @@ const props = withDefaults(
         check: UptimeCheckDetail;
         uptime: Record<UptimeWindow, number | null>;
         daily: UptimeDailyBar[];
+        /** The latest ones; `incidentCount` is how many there are in all. */
         incidents: UptimeIncident[];
+        incidentCount: number;
         probes: UptimeProbes;
         range: UptimeChartRange;
         ranges: UptimeChartRange[];
         muteDurations: UptimeMuteDuration[];
         /** Deferred: response time per region over `range`. */
         responseTimes?: UptimeResponseTimes;
+        /** Deferred: each region's latest run, whatever the chart's range. */
+        latestRuns?: UptimeLatestRuns;
     }>(),
-    { responseTimes: undefined },
+    { responseTimes: undefined, latestRuns: undefined },
 );
 
 defineOptions({
@@ -202,7 +207,17 @@ function confirmDelete() {
 }
 
 /** The latest run per region, in the order the probes are configured. */
-const latest = computed(() => props.responseTimes?.latest ?? []);
+const latest = computed(() => props.latestRuns?.regions ?? []);
+
+const incidentNote = computed(() => {
+    if (props.incidentCount === 0) {
+        return undefined;
+    }
+
+    return props.incidentCount > props.incidents.length
+        ? `latest ${props.incidents.length} of ${props.incidentCount}`
+        : String(props.incidentCount);
+});
 
 const request = computed<[string, string][]>(() => {
     const validations = props.check.validations ?? [];
@@ -416,20 +431,20 @@ const request = computed<[string, string][]>(() => {
             data-test="uptime-show-latest"
         >
             <div
-                v-if="!responseTimes"
+                v-if="!latestRuns"
                 class="mt-3 flex flex-col gap-2 px-4 md:px-10"
             >
                 <Skeleton v-for="index in 2" :key="index" class="h-8 w-full" />
             </div>
             <StorageBusy
-                v-else-if="responseTimes.unavailable"
+                v-else-if="latestRuns.unavailable"
                 store="Metric storage"
                 class="mx-4 mt-3 md:mx-10"
             />
             <SurfaceMessage
                 v-else-if="latest.length === 0"
                 class="mx-4 mt-3 md:mx-10"
-                title="No runs in this range"
+                :title="`No runs in the last ${latestRuns.days} days`"
             >
                 {{
                     probes.regions.length
@@ -495,7 +510,7 @@ const request = computed<[string, string][]>(() => {
 
         <PageSection
             title="Incidents"
-            :note="incidents.length ? String(incidents.length) : undefined"
+            :note="incidentNote"
             description="Each stretch the check was down, with the project's logs over the same window."
             flush
             data-test="uptime-show-incidents"

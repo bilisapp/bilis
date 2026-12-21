@@ -230,6 +230,39 @@ func TestRunLargeBodyCountsTotalSize(t *testing.T) {
 	}
 }
 
+func TestFetchKeepsTheBodyOnlyWhenAValidationReadsIt(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/down" {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+		_, _ = w.Write([]byte("hello"))
+	}))
+	defer srv.Close()
+
+	cases := []struct {
+		path string
+		vs   []config.Validation
+		want string
+	}{
+		{"/", nil, ""},
+		{"/", []config.Validation{v("min_size", "5"), v("max_size", "5")}, ""},
+		{"/", []config.Validation{v("min_size", "5"), v("contains", "hello")}, "hello"},
+		{"/down", []config.Validation{v("contains", "hello")}, ""},
+	}
+
+	for _, c := range cases {
+		req, err := http.NewRequest(http.MethodGet, srv.URL+c.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		body, size, _, err := open().fetch(http.DefaultClient, req, needsBody(c.vs))
+		if err != nil || string(body) != c.want || size != 5 {
+			t.Errorf("%s %v: body = %q size = %d err = %v", c.path, c.vs, body, size, err)
+		}
+	}
+}
+
 func TestRunStopsReadingAtMaxRead(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		chunk := []byte(strings.Repeat("a", 1<<20))
@@ -292,7 +325,7 @@ func TestDisallowed(t *testing.T) {
 	blocked := []string{
 		"127.0.0.1", "::1", "10.1.2.3", "172.16.0.1", "192.168.1.1", "fc00::1", "fd12::1",
 		"169.254.169.254", "fe80::1", "0.0.0.0", "::", "224.0.0.1", "ff02::1", "100.64.0.1",
-		"100.127.255.255", "::ffff:10.0.0.1", "64:ff9b::a00:1", "255.255.255.255",
+		"100.127.255.255", "::ffff:10.0.0.1", "64:ff9b::a00:1", "64:ff9b:1::a00:1", "64:ff9b:1:a00:0:100::", "255.255.255.255",
 	}
 	allowed := []string{"8.8.8.8", "1.1.1.1", "2606:4700:4700::1111", "100.128.0.1", "64:ff9b::808:808"}
 

@@ -74,7 +74,7 @@ final readonly class AlertMessage
             AlertEventType::UptimeTlsExpiring => 'tls_expiring',
         };
 
-        $isIssue = self::isIssueEvent($event);
+        $isIssue = $event->type->isIssue();
         $isUptime = $event->type->isUptime();
         // Judged as recorded: the threshold, comparison and severity were
         // frozen on the event, so a rule edited since never rewrites it.
@@ -507,7 +507,7 @@ final readonly class AlertMessage
      */
     private static function issuesLink(AlertEvent $event, Team $team): ?string
     {
-        if (! self::isIssueEvent($event)) {
+        if (! $event->type->isIssue()) {
             return null;
         }
 
@@ -520,11 +520,6 @@ final readonly class AlertMessage
         }
 
         return route('issues.index', ['current_team' => $team->slug]);
-    }
-
-    private static function isIssueEvent(AlertEvent $event): bool
-    {
-        return in_array($event->type, [AlertEventType::IssueNew, AlertEventType::IssueRegressed], true);
     }
 
     /**
@@ -745,7 +740,11 @@ final readonly class AlertMessage
 
     private static function dayCount(int $days): string
     {
-        return $days === 1 ? '1 day' : "{$days} days";
+        return match (true) {
+            $days < 1 => 'less than a day',
+            $days === 1 => '1 day',
+            default => "{$days} days",
+        };
     }
 
     /**

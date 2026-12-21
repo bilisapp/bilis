@@ -106,11 +106,7 @@ trait HandlesOtlpExport
                     'exception' => $exception,
                 ]);
 
-                return new JsonResponse(
-                    ['message' => $signal['unavailableMessage']],
-                    Response::HTTP_SERVICE_UNAVAILABLE,
-                    ['Retry-After' => '5'],
-                );
+                return $this->storageUnavailable();
             }
         }
 
@@ -125,6 +121,18 @@ trait HandlesOtlpExport
             $signal['rejectedField'],
             $mapped->rejected,
             $mapped->errorMessage ?? $signal['rejectedMessage'],
+        );
+    }
+
+    /**
+     * The one answer to storage that did not take the export: retry later.
+     */
+    protected function storageUnavailable(): JsonResponse
+    {
+        return new JsonResponse(
+            ['message' => $this->signal()['unavailableMessage']],
+            Response::HTTP_SERVICE_UNAVAILABLE,
+            ['Retry-After' => '5'],
         );
     }
 

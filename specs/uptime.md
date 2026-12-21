@@ -96,7 +96,7 @@ customer**, Better Stack-style. What the collector does badly at that scale:
   The Go probe diffs targets by key and only starts or stops what changed.
 - **Unbounded concurrency and burst.** `http_check` fires every target of a receiver at once;
   the spike needed six staggered receivers as a workaround. The Go probe gives each target a
-  stable offset (`fnv64(key) % interval`) and a bounded worker pool.
+  stable offset (`fnv1a64(key) % interval`) and a bounded worker pool.
 - **Five points per run, four of them zero**, plus a filter processor to drop them. The Go
   probe writes one point per run carrying the run's own verdict, so the evaluator reads one
   metric and the fan-out needs no URL-fragment trick.
@@ -117,7 +117,7 @@ toolchain; releases are still to be pinned by hash the way the collector's are.
  │   └ HandlesOtlpExport +       │                                │ → batch (10 s) → gzip POST │
  │     OtlpMetricsMapper + fanout│                                └────────────────────────────┘
  │ uptime:evaluate (1/min)       │ → UptimeStateMachine → uptime_incidents
- │                               │ → alert_events (uptime_down / uptime_recovered / uptime_tls)
+ │                               │ → alert_events (uptime_down / uptime_recovered / uptime_tls_expiring)
  │                               │ → AlertNotifier → team channels with uptime_events = true
  └───────────────────────────────┘
 ```
@@ -170,7 +170,7 @@ gzip, 503 + `Retry-After`, partialSuccess — all inherited). The one new step i
 - The row is stamped with `uptime.check_id`, `probe.region`, `probe.name` and `service.name =
   uptime` — from the token and the lookup, never from the payload.
 - A canary's result is recorded in the cache (`ProbeStatus`) and never stored as a row.
-- Unknown target → rejected point, counted in `partialSuccess`, never a 400.
+- Unknown target, or any metric but the two gauges below → rejected point, counted in `partialSuccess`, never a 400.
 
 **Invariant exception (approved 2026-09-25):** on this endpoint `ProjectId` comes from Bilis's own
 `uptime_checks` table via the target key — not from an API key. The request is authenticated by a
@@ -185,7 +185,7 @@ and on failure `uptime.cause`, `error.message`, `validation.type` — plus one
 `httpcheck.tls.cert_remaining` point on HTTPS. A 1-minute check from 3 regions ≈ 4.3k rows/day
 (8.6k over HTTPS).
 
-Rows with `service.name = uptime` are excluded from the Free-plan metric-points meter, for in-box
+`httpcheck.*` rows with `service.name = uptime` are excluded from the Free-plan metric-points meter, for in-box
 checks too. Checks are not counted against any plan number.
 
 ### Config sync on the probe
@@ -207,31 +207,33 @@ With one region configured it is 1, and the UI labels every verdict "single regi
 Scheduled every minute, `withoutOverlapping()`, `onOneServer`.
 
 **The read.** `MetricQuery::uptimeRuns($projectIds, $from, $to)`, so the SQL stays in the query
-service and inherits R14 and parameter binding. The fleet is read in **batches of whole projects**
+service and inherits R14 and parameter binding. The fleet is read in **batches of projects**
 packed by check count (`uptime.checks_per_read`; by default half the read's 200,000-row limit
-divided by the regions), so the number of checks is unbounded and no read can be cut short. A read
+divided by the regions), and a project larger than a batch is split into ranges of check ids, so the
+number of checks is unbounded and no read can be cut short. A read
 that fills the row limit is refused as unreadable — a cut answer would make checks look silent —
 and a batch ClickHouse cannot answer keeps its own checks' state while the rest are judged. Each
 read is:
 
 - `2 × max interval + 150 s` of `service.name = uptime` rows that carry `uptime.check_id`;
 - aggregated in ClickHouse to the newest three runs per `(check, region)`, so the rows returned
-  grow with checks × regions, not with the window.
+  grow with checks × regions, not with the window;
+- grouped by `ProjectId` as well, and matched on it: `uptime.check_id` can be forged by sending a
+  metric with one's own project key, `ProjectId` cannot, so no team can vote on another's check.
 
 **The verdict.** A **pure** `UptimeStateMachine`, unit-tested without ClickHouse:
 
 - A region's run **fails** on a transport error, a non-2xx/3xx status, or a failed validation — the
   probe writes the verdict as `uptime.result`.
-- **Canary gate:** each probe also checks Bilis itself and two neutral URLs. If a region's canaries
-  failed in a minute, its votes for that minute are discarded.
+- **Canary gate:** each probe also checks a few neutral URLs (`uptime.canaries`). A region's votes in
+  a minute are discarded when most of its canary runs in that minute failed (`ProbeStatus`, cache,
+  30 min). Each run is counted once, however often the probe re-sends its batch.
 - **Silence:** a region whose latest run is older than one interval + 150 s abstains; it does not
   vote "down".
 - **down** = at least `min_regions` voting regions fail on 2 consecutive runs. **degraded** =
   any voting region's latest run failed, short of down. **up** otherwise. Too few voting regions →
   `unknown`, which is never flipped to down. An incident stays open through degraded/unknown
   and closes only on `up`.
-- **Canary gate:** a region's votes in a minute are discarded when most of its canaries failed
-  in that minute (`ProbeStatus`, cache, 30 min).
 - A paused check is not evaluated, and its state becomes `unknown`; pausing closes an open incident.
 
 **Detection time.** About 2–3 minutes for a 60 s check: two runs, plus the ingest flush, plus the
@@ -250,11 +252,13 @@ regions whose shards leave targets unchecked (`UptimeProbes::coverageProblems()`
   `status_code`, `error_message`.
 - `cause` is one of `transport`, `status`, `validation`.
 - Opened on a transition to `down`, closed on the transition back to `up`. `started_at` is the
-  **earliest failed run** of the regions that made the verdict (`UptimeVerdict::failingSince`),
+  **earliest failed run** in the unbroken streak of the regions that made the verdict
+  (`UptimeVerdict::failingSince`, as far back as the three runs read),
   not the tick two runs later — never before the check was created or its last incident ended. A `degraded` spell is
   recorded on the check and shown on the page, but it is not an incident.
 - **Uptime %** for any period = 1 − (incident time overlapping the period) / (the part of the
-  period the check existed and was not paused). Computed from this table, so 90 days works
+  period the check existed and was not paused). Only the current pause is known (`paused_at`): a pause
+  that has ended counts as up. Computed from this table, so 90 days works
   although metrics are kept for 30.
 - Response-time charts read the metrics, so they go back 30 days at most.
 
@@ -275,8 +279,8 @@ double-count. It rides the same tables as issue events instead:
 - `alert_rule_id` is null. The event carries `uptime_check_id`.
 - **Routing:** to the team's enabled channels with a new boolean `uptime_events`, mirroring
   `issue_events`. `alerts:provision` sets it on the "Team email" channel. For teams already
-  provisioned, a one-off data migration does it, but only when the channel still exists, and it
-  never re-creates a channel.
+  provisioned, a one-off data migration does it (recognising the channel by its creation time, since
+  its name can be edited), but only when the channel still exists, and it never re-creates one.
 - A check with `muted_until` in the future records events and sends nothing, as a muted rule does.
 - `AlertMessage` titles: `[DOWN] {name}`, `[RECOVERED] {name} after {duration}`,
   `[TLS] {name} expires in {n} days`. Links go to the check page. The webhook carries `data.uptime`

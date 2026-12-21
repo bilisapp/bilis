@@ -16,8 +16,8 @@ Every setting is an environment variable; a flag of the same meaning overrides i
 | `BILIS_URL` | `-url` | required | Bilis base URL, e.g. `https://bilis.app` |
 | `BILIS_PROBE_TOKEN` | `-token` | required | Probe token, sent as `Authorization: Bearer …`. Prefer the env var: flags show in `ps`. |
 | `BILIS_PROBE_CONCURRENCY` | `-concurrency` | `256` | Max checks in flight |
-| `BILIS_PROBE_ALLOW_PRIVATE` | `-allow-private` | `false` | Allow loopback, private (RFC 1918, `fc00::/7`), link-local (incl. `169.254.169.254`), CGNAT, multicast and unspecified addresses. Judged at dial time on the resolved IP, so redirects and DNS rebinding are covered. A refused run is reported as a transport failure `address not allowed`. |
-| `BILIS_PROBE_HEALTH_ADDR` | `-health-addr` | off | Serve `GET /healthz`, e.g. `:8080`. 200 with JSON (last config sync, targets, last flush, buffered runs, skipped runs); 503 when there was no successful config sync in the last 5 minutes. |
+| `BILIS_PROBE_ALLOW_PRIVATE` | `-allow-private` | `false` | Allow loopback, private (RFC 1918, `fc00::/7`), link-local (incl. `169.254.169.254`), CGNAT, local-use NAT64 (`64:ff9b:1::/48`), multicast and unspecified addresses. Judged at dial time on the resolved IP, so redirects and DNS rebinding are covered. A refused run is reported as a transport failure `address not allowed`. |
+| `BILIS_PROBE_HEALTH_ADDR` | `-health-addr` | off | Serve `GET /healthz`, e.g. `:8080`. 200 with JSON (last config sync, targets, last flush, buffered runs, skipped runs); 503 when there was no successful config sync for three poll intervals (at least 5 minutes). |
 | `BILIS_PROBE_LOG_FORMAT` | `-log-format` | text | `json` for JSON logs on stderr |
 
 `bilis-probe -version` prints the version. The token and request headers are never logged.
@@ -80,19 +80,21 @@ Without make: `go test ./...`, `go vet ./...`, and
   keys stop, new keys start, unchanged keys keep their schedule.
 
 **Scheduling.** A target runs when `unix_time % interval == fnv1a64(key) % interval`, so load spreads evenly and the
-schedule survives restarts. A key never has two runs in flight (the later one is skipped); a run that cannot get a
+schedule survives restarts and clock jumps in either direction. A key never has two runs in flight (the later one is skipped); a run that cannot get a
 concurrency slot within half an interval is skipped. Skips are counted and logged every minute.
 
 **A run.** One request, no keep-alive, TLS verified, redirects followed up to 10 when asked, the whole run (body
-included) bounded by the target's timeout. The body is kept up to 5 MiB for validations and read up to 32 MiB in all; a larger body stops being downloaded there and
+included) bounded by the target's timeout. When a validation reads the body it is kept up to 5 MiB, and it is read up to 32 MiB in all; a larger body stops being downloaded there and
 its size is reported as 32 MiB.
 Outcome: `up`, or `down` with cause `transport` (DNS, connect, TLS, timeout, address not allowed, too many redirects;
 no status code), `status` (not 2xx/3xx, `HTTP 503`) or `validation` (first failing type, e.g.
-`body does not contain "ok"`). Error messages never contain the URL or a header value.
+`body does not contain "ok"`). `json_path` needs the body to be one JSON document; it compares a scalar by its exact
+text and an object or array as JSON (spacing and key order do not matter). Error messages never contain the URL or a header value.
 
 **Report — `POST {BILIS_URL}/api/v1/probe/metrics`**, OTLP/HTTP JSON, gzipped, Bearer token. Runs are buffered and
 flushed every 10 s or at 1,000 runs (buffer capped at 100,000, oldest dropped with a warning). 429, 5xx and network
-errors retry the same batch with exponential backoff honouring `Retry-After` (cap 60 s); other 4xx drop the batch.
+errors retry the same batch with exponential backoff honouring `Retry-After` (cap 60 s); other 4xx drop the batch and log
+the start of the response.
 A `partialSuccess` in the response is logged as a warning. SIGTERM/SIGINT flushes before exit (10 s budget).
 
 One resource (`service.name=uptime`, `service.version`, `probe.name`), scope `bilis-probe`, two gauges:

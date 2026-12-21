@@ -389,7 +389,6 @@ const issueHistograms = demoIssueHistograms();
                     :response-times="{
                         ...DEMO_UPTIME_RESPONSE_TIMES,
                         regions: [],
-                        latest: [],
                         unavailable: true,
                     }"
                     height="6rem"
@@ -398,7 +397,6 @@ const issueHistograms = demoIssueHistograms();
                     :response-times="{
                         ...DEMO_UPTIME_RESPONSE_TIMES,
                         regions: [],
-                        latest: [],
                     }"
                     height="6rem"
                 />

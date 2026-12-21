@@ -391,7 +391,7 @@ nothing. For these events `data.uptime` describes the check:
   "check": { "id": 42, "name": "Checkout API", "project": "shop" },
   "url": "https://api.shop.example/health",
   "state": "down",
-  "incident": { "id": 311, "started_at": null, "duration_seconds": null },
+  "incident": { "id": 311, "started_at": "2026-12-18T12:03:30Z", "duration_seconds": null },
   "regions": ["eu-west", "us-east"],
   "cause": "status",
   "status_code": 503,
@@ -400,8 +400,7 @@ nothing. For these events `data.uptime` describes the check:
 }
 ```
 
-`incident.started_at` and `incident.duration_seconds` are set on
-`alert.uptime_recovered`; `tls_expires_at` on `alert.uptime_tls_expiring`.
+`incident.duration_seconds` is set on `alert.uptime_recovered`; `tls_expires_at` on `alert.uptime_tls_expiring`.
 `data.uptime` is `null` for every other event.
 
 ## Monitoring the alerter

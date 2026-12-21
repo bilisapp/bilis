@@ -182,3 +182,16 @@ it('dates a down verdict from the earliest failed run of the regions that made i
         ->and($degraded->state)->toBe(UptimeState::Degraded)
         ->and($degraded->failingSince)->toBeNull();
 });
+
+it('dates the verdict from the start of the streak, not from its second-newest run', function () {
+    $down = fn (array $eu): ?int => (new UptimeStateMachine)->judge([
+        'eu-west' => $eu,
+        'us-east' => [failedRun(20), failedRun(80), probeRun(140)],
+    ], quorum: 2, interval: 60, now: UPTIME_NOW)->failingSince;
+
+    expect($down([failedRun(30), failedRun(90), failedRun(150)]))->toBe(UPTIME_NOW - 150)
+        // A run that passed ends the streak…
+        ->and($down([failedRun(30), failedRun(90), probeRun(150)]))->toBe(UPTIME_NOW - 90)
+        // …and so does a gap in which one may have passed unseen.
+        ->and($down([failedRun(30), failedRun(90), failedRun(700)]))->toBe(UPTIME_NOW - 90);
+});

@@ -4,6 +4,7 @@ namespace App\Http\Requests\Uptime;
 
 use App\Models\Team;
 use App\Models\UptimeCheck;
+use App\Services\Uptime\Re2Pattern;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -15,7 +16,9 @@ use Illuminate\Validation\Validator;
  * The project must belong to the route's team. Headers arrive as a list of
  * `{name, value}`; on an edit a blank value for a name already stored keeps
  * the stored value, so a secret header never has to travel back to the
- * browser. The URL is http(s) without credentials — the probe refuses
+ * browser — but only while the URL keeps its origin: pointed at another
+ * server, the check would hand that server a secret nobody had to know, so
+ * the value must be typed again. The URL is http(s) without credentials — the probe refuses
  * private addresses itself, at dial time, where DNS cannot fool it.
  *
  * Authorisation is the route's: `EnsureTeamMembership` on the team prefix and
@@ -48,7 +51,7 @@ class SaveUptimeCheckRequest extends FormRequest
             'url' => ['required', 'string', 'max:2048', $this->httpUrl(...)],
             'method' => ['required', 'string', Rule::in(UptimeCheck::METHODS)],
             'headers' => ['nullable', 'array', 'max:'.self::MAX_HEADERS],
-            'headers.*.name' => ['required', 'string', 'max:100', 'regex:/^[A-Za-z0-9!#$%&\'*+.^_`|~-]+$/'],
+            'headers.*.name' => ['required', 'string', 'max:100', 'distinct:ignore_case', 'regex:/^[A-Za-z0-9!#$%&\'*+.^_`|~-]+$/'],
             'headers.*.value' => ['nullable', 'string', 'max:2000', 'regex:/^[^\r\n]*$/'],
             'body' => ['nullable', 'string', 'max:10000'],
             'validations' => ['nullable', 'array', 'max:'.self::MAX_VALIDATIONS],
@@ -68,6 +71,7 @@ class SaveUptimeCheckRequest extends FormRequest
     public function after(): array
     {
         return [
+            $this->storedHeadersStayWithTheirServer(...),
             function (Validator $validator): void {
                 foreach ((array) $this->input('validations', []) as $index => $validation) {
                     if (! is_array($validation)) {
@@ -85,8 +89,15 @@ class SaveUptimeCheckRequest extends FormRequest
                         $validator->errors()->add("validations.{$index}.value", 'A size is a whole number of bytes.');
                     }
 
-                    if ($type === 'regex' && @preg_match('/'.str_replace('/', '\/', $value).'/', '') === false) {
-                        $validator->errors()->add("validations.{$index}.value", 'This is not a valid regular expression.');
+                    if ($type === 'regex') {
+                        $unsupported = Re2Pattern::unsupported($value);
+
+                        // A control character delimits, so no `/` needs escaping.
+                        if ($unsupported !== null) {
+                            $validator->errors()->add("validations.{$index}.value", "The probes use RE2 regular expressions, which do not support {$unsupported}.");
+                        } elseif (@preg_match("\x01{$value}\x01u", '') === false) {
+                            $validator->errors()->add("validations.{$index}.value", 'This is not a valid regular expression.');
+                        }
                     }
                 }
             },
@@ -103,6 +114,7 @@ class SaveUptimeCheckRequest extends FormRequest
         return [
             'project_id.in' => 'Choose one of this team\'s projects.',
             'headers.*.name.regex' => 'A header name is letters, digits and !#$%&\'*+.^_`|~- only.',
+            'headers.*.name.distinct' => 'Each header can be set once; names ignore case.',
             'headers.*.value.regex' => 'A header value is one line.',
         ];
     }
@@ -152,6 +164,42 @@ class SaveUptimeCheckRequest extends FormRequest
                 ? ['type' => $type, 'path' => (string) ($validation['path'] ?? ''), 'value' => (string) $validation['value']]
                 : ['type' => $type, 'value' => (string) $validation['value']];
         }, (array) $this->validated('validations', [])));
+    }
+
+    /**
+     * Refuse a blank value that would carry a stored secret to a new server.
+     */
+    private function storedHeadersStayWithTheirServer(Validator $validator): void
+    {
+        $check = $this->route('uptimeCheck');
+
+        if (! $check instanceof UptimeCheck || self::origin($check->url) === self::origin((string) $this->input('url'))) {
+            return;
+        }
+
+        $stored = array_map(fn (int|string $name): string => strtolower((string) $name), array_keys(array_filter($check->headers ?? [], fn (string $value): bool => $value !== '')));
+
+        foreach ((array) $this->input('headers', []) as $index => $header) {
+            if (is_array($header)
+                && (string) ($header['value'] ?? '') === ''
+                && in_array(strtolower(trim((string) ($header['name'] ?? ''))), $stored, true)
+            ) {
+                $validator->errors()->add("headers.{$index}.value", 'The URL now points to another server. Enter this value again to send it there.');
+            }
+        }
+    }
+
+    /**
+     * Scheme, host and port: what decides who receives a request.
+     *
+     * @return array{0: string, 1: string, 2: int}
+     */
+    private static function origin(string $url): array
+    {
+        $parts = parse_url(trim($url)) ?: [];
+        $scheme = strtolower($parts['scheme'] ?? '');
+
+        return [$scheme, strtolower($parts['host'] ?? ''), $parts['port'] ?? ($scheme === 'http' ? 80 : 443)];
     }
 
     /**

@@ -10,7 +10,10 @@ use App\Services\Ingest\MetricWriter;
 use App\Services\Ingest\OtlpMetricsMapper;
 use App\Services\Ingest\Protobuf\OtlpMetricsProtobufDecoder;
 use App\Services\Uptime\ProbeResultFanOut;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use PDOException;
 
 /**
  * `POST /api/v1/probe/metrics`: an uptime probe's results, as OTLP metrics.
@@ -46,13 +49,26 @@ class ProbeMetricController extends Controller
         return $this->protobuf->decodeMetrics($body);
     }
 
+    /**
+     * The one mapper that reads the app database (which checks subscribe to a
+     * target), so a database outage is answered like a ClickHouse one: a 503
+     * the probe retries, not a 500 that would lose the batch.
+     */
     protected function mapExport(mixed $payload, string $projectId): MappedMetrics
     {
         $probe = AuthenticateProbeToken::probe(request());
 
         abort_if($probe === null, 401);
 
-        return $this->fanOut->fanOut($this->mapper->map($payload, $projectId), $probe, now()->getTimestamp());
+        $mapped = $this->mapper->map($payload, $projectId);
+
+        try {
+            return $this->fanOut->fanOut($mapped, $probe, now()->getTimestamp());
+        } catch (PDOException $exception) {
+            Log::error('Failed to look up the checks of uptime probe results.', ['exception' => $exception]);
+
+            throw new HttpResponseException($this->storageUnavailable());
+        }
     }
 
     /**

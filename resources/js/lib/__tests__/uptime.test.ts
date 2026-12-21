@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
     causeLabel,
+    countFailedIntervals,
     describeBar,
+    describeBars,
     describeValidation,
     displayState,
     formatDuration,
@@ -158,4 +160,44 @@ describe('TLS days', () => {
         expect(tlsClass(days)).toBe(colour);
         expect(formatTlsDays(days)).toBe(text);
     });
+});
+
+describe('describeBars', () => {
+    it('names each day that lost time and counts the days nobody watched', () => {
+        const label = describeBars([
+            { date: '2026-12-15', uptime: null, downSeconds: 0 },
+            { date: '2026-12-16', uptime: 100, downSeconds: 0 },
+            { date: '2026-12-17', uptime: 97.8, downSeconds: 1901 },
+        ]);
+
+        expect(label).toContain(
+            'Daily uptime over 3 days: 1 day with downtime',
+        );
+        expect(label).toContain('97.8% · down 31 min');
+        expect(label).toContain('1 day without data');
+        expect(label.split('; ')).toHaveLength(3);
+    });
+
+    it('is one clause when nothing happened', () => {
+        expect(
+            describeBars([{ date: '2026-12-16', uptime: 100, downSeconds: 0 }]),
+        ).toBe('Daily uptime over 1 day: no downtime');
+    });
+});
+
+describe('countFailedIntervals', () => {
+    it('counts an interval once however many regions failed in it', () => {
+        expect(
+            countFailedIntervals([
+                { failures: [60, 120] },
+                { failures: [120, 180] },
+                { failures: [120] },
+            ]),
+        ).toBe(3);
+        expect(countFailedIntervals([])).toBe(0);
+    });
+});
+
+it('reads an inherited key as an unknown cause', () => {
+    expect(causeLabel('constructor')).toBe('');
 });

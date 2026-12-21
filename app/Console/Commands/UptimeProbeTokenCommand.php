@@ -2,6 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Uptime\UptimeProbe;
+use App\Services\Uptime\UptimeProbes;
 use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 
@@ -26,25 +28,50 @@ class UptimeProbeTokenCommand extends Command
      */
     protected $description = 'Mint a token for an uptime probe and print its BILIS_UPTIME_PROBES entry';
 
-    public function handle(): int
+    public function handle(UptimeProbes $probes): int
     {
         $name = (string) $this->argument('name');
         $region = (string) $this->argument('region');
-        $shard = max(0, (int) $this->option('shard'));
-        $shards = max(1, (int) $this->option('shards'));
 
         foreach (['name' => $name, 'region' => $region] as $field => $value) {
-            if (preg_match('/^[a-z0-9][a-z0-9._-]{0,62}$/', $value) !== 1) {
+            if (preg_match('/^[a-z0-9][a-z0-9._-]{0,62}\z/', $value) !== 1) {
                 $this->components->error("The {$field} must be lowercase letters, digits, dots, dashes or underscores.");
 
                 return self::FAILURE;
             }
         }
 
+        foreach (['shard', 'shards'] as $option) {
+            if (preg_match('/^\d{1,4}\z/', (string) $this->option($option)) !== 1) {
+                $this->components->error("--{$option} must be a whole number.");
+
+                return self::FAILURE;
+            }
+        }
+
+        $shard = (int) $this->option('shard');
+        $shards = (int) $this->option('shards');
+
         if ($shard >= $shards) {
             $this->components->error('--shard must be below --shards.');
 
             return self::FAILURE;
+        }
+
+        // A probe's name is what its last report is remembered under, so two
+        // probes sharing one would hide each other's silence.
+        $configured = collect($probes->all());
+
+        if ($configured->contains(fn (UptimeProbe $probe): bool => $probe->name === $name)) {
+            $this->components->error("A probe named {$name} is already in BILIS_UPTIME_PROBES. Choose another name, or remove its entry first to replace its token.");
+
+            return self::FAILURE;
+        }
+
+        $sharing = $configured->first(fn (UptimeProbe $probe): bool => $probe->region === $region && $probe->shard === $shard && $probe->shards === $shards);
+
+        if ($sharing instanceof UptimeProbe) {
+            $this->components->warn("{$sharing->name} already runs shard {$shard} of {$shards} in {$region}: both would check the same targets.");
         }
 
         $token = 'bilisprobe_'.Str::random(48);
