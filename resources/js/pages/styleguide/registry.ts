@@ -15,6 +15,7 @@ import SeveritySection from './partials/SeveritySection.vue';
 import TokensSection from './partials/TokensSection.vue';
 import TracesSection from './partials/TracesSection.vue';
 import TypographySection from './partials/TypographySection.vue';
+import UptimeSection from './partials/UptimeSection.vue';
 
 /**
  * One showcase entry: a titled section of the gallery with its own anchor.
@@ -159,6 +160,13 @@ export const STYLEGUIDE_CATEGORIES: StyleguideCategory[] = [
                 description:
                     "Threshold rules over logs, traces and metrics, evaluated on a schedule — never at ingest — with Prometheus' semantics: each series a rule produces is an alert instance that goes inactive → pending → firing, and only firing and resolved are announced. State colours are data: firing is --severity-error, pending --severity-warn, everything else is neutral chrome, including a rule that failed to evaluate. The condition is always said the same way ('p95 > 500 ms for 5m'), and a channel's URL or secret never reaches the browser. The editor's 24-hour preview is ThresholdChart, in the Charts section.",
                 component: AlertsSection,
+            },
+            {
+                id: 'uptime',
+                name: 'Uptime',
+                description:
+                    "HTTP checks requested from outside by probes in several regions, judged once a minute: down when the quorum of regions fails, degraded when fewer do. State is data — down is --severity-error, degraded --severity-warn, and up, unknown and paused stay neutral, never a new hue. Daily uptime is a strip of bars on the same rule, uptime is truncated rather than rounded so a bad minute never reads as 100%, and a certificate warns inside two weeks. The agents' own in-box checks are listed read-only. The response-time chart is UptimeResponseChart, in the Charts section.",
+                component: UptimeSection,
             },
             {
                 id: 'traces',

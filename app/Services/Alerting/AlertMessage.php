@@ -69,18 +69,24 @@ final readonly class AlertMessage
             AlertEventType::RuleError => 'error',
             AlertEventType::IssueNew => 'new',
             AlertEventType::IssueRegressed => 'regressed',
+            AlertEventType::UptimeDown => 'down',
+            AlertEventType::UptimeRecovered => 'recovered',
+            AlertEventType::UptimeTlsExpiring => 'tls_expiring',
         };
 
-        $isIssue = self::isIssueEvent($event);
+        $isIssue = $event->type->isIssue();
+        $isUptime = $event->type->isUptime();
         // Judged as recorded: the threshold, comparison and severity were
         // frozen on the event, so a rule edited since never rewrites it.
         $condition = $event->judgedCondition();
         $severity = $event->judgedSeverity();
         $name = $rule !== null ? $rule->name : ($isIssue ? 'Issue' : 'Deleted rule');
 
-        $explorer = $rule !== null && $from !== null && $to !== null
-            ? AlertExplorerLink::forRule($rule, $team, $labels, $from, $to)
-            : self::issuesLink($event, $team);
+        $explorer = match (true) {
+            $isUptime => self::uptimeLink($event, $team),
+            $rule !== null && $from !== null && $to !== null => AlertExplorerLink::forRule($rule, $team, $labels, $from, $to),
+            default => self::issuesLink($event, $team),
+        };
 
         // The rule's live page: its series, its chart and what it is catching now.
         $ruleUrl = $rule !== null
@@ -94,7 +100,7 @@ final readonly class AlertMessage
         $normal = $offset !== null ? self::normalText($context, $offset) : null;
         $examples = $event->type === AlertEventType::Firing ? self::examples($context) : [];
 
-        $facts = $isIssue ? self::issueFacts($event, $context) : array_filter([
+        $facts = $isUptime ? self::uptimeFacts($event, $context) : ($isIssue ? self::issueFacts($event, $context) : array_filter([
             'Value' => $event->value !== null ? self::valueText($event, $event->value, $normal) : null,
             'Counted' => self::countedText($event, $context, $offset),
             'Threshold' => $condition !== null && $event->threshold !== null
@@ -103,13 +109,13 @@ final readonly class AlertMessage
             'Severity' => $severity?->value,
             'Window' => $from !== null && $to !== null ? self::windowText($from, $to) : null,
             'Labels' => $labels !== [] ? self::labelText($labels) : null,
-        ], fn (?string $value): bool => $value !== null);
+        ], fn (?string $value): bool => $value !== null));
 
         return new self(
             type: 'alert.'.$event->type->value,
-            title: $isIssue
+            title: $isUptime ? self::uptimeTitle($event, $context) : ($isIssue
                 ? self::issueTitle($event, $context)
-                : '['.strtoupper(str_replace('_', ' ', $event->type->value)).'] '.$name.($labels !== [] ? ' — '.self::labelText($labels) : ''),
+                : '['.strtoupper(str_replace('_', ' ', $event->type->value)).'] '.$name.($labels !== [] ? ' — '.self::labelText($labels) : '')),
             headline: self::headline($event, $condition, $context),
             facts: $facts,
             url: $explorer,
@@ -135,7 +141,8 @@ final readonly class AlertMessage
                     : null,
                 'error' => $event->type === AlertEventType::RuleError && is_string($context['error'] ?? null) ? $context['error'] : null,
                 'issue' => $isIssue ? self::issuePayload($context) : null,
-                'reading' => $isIssue ? null : self::readingPayload($context),
+                'uptime' => $isUptime ? self::uptimePayload($event, $context) : null,
+                'reading' => $isIssue || $isUptime ? null : self::readingPayload($context),
                 'examples' => array_map(fn (AlertExample $example): array => $example->toArray(), $examples),
                 'links' => ['explorer' => $explorer, 'rule' => $ruleUrl, 'edit' => $editUrl],
             ],
@@ -174,6 +181,7 @@ final readonly class AlertMessage
                 'window' => null,
                 'error' => null,
                 'issue' => null,
+                'uptime' => null,
                 'reading' => null,
                 'examples' => [],
                 'links' => ['explorer' => null, 'rule' => null, 'edit' => null],
@@ -255,6 +263,14 @@ final readonly class AlertMessage
                 .(is_string($context['resolved_at'] ?? null)
                     ? ', after it was resolved on '.CarbonImmutable::parse($context['resolved_at'])->utc()->format('Y-m-d H:i').' UTC.'
                     : '.'),
+            AlertEventType::UptimeDown => self::uptimeDownHeadline($context),
+            AlertEventType::UptimeRecovered => self::uptimeCheckName($context).' is back up'
+                .(is_int($context['duration_seconds'] ?? null) ? ' after '.self::durationText($context['duration_seconds']) : '').'.',
+            AlertEventType::UptimeTlsExpiring => 'The TLS certificate of '.self::uptimeCheckName($context).' expires '
+                .(is_string($context['tls_expires_at'] ?? null)
+                    ? 'on '.CarbonImmutable::parse($context['tls_expires_at'])->utc()->format('Y-m-d H:i').' UTC'
+                    : 'soon')
+                .(is_int($context['days_left'] ?? null) ? ', in '.self::dayCount($context['days_left']) : '').'.',
         };
     }
 
@@ -491,7 +507,7 @@ final readonly class AlertMessage
      */
     private static function issuesLink(AlertEvent $event, Team $team): ?string
     {
-        if (! self::isIssueEvent($event)) {
+        if (! $event->type->isIssue()) {
             return null;
         }
 
@@ -504,11 +520,6 @@ final readonly class AlertMessage
         }
 
         return route('issues.index', ['current_team' => $team->slug]);
-    }
-
-    private static function isIssueEvent(AlertEvent $event): bool
-    {
-        return in_array($event->type, [AlertEventType::IssueNew, AlertEventType::IssueRegressed], true);
     }
 
     /**
@@ -598,6 +609,158 @@ final readonly class AlertMessage
     private static function eventCount(int $events): string
     {
         return number_format($events).' '.($events === 1 ? 'event' : 'events');
+    }
+
+    /**
+     * Uptime events link to the check's page, or to the Uptime list once the
+     * check has been deleted.
+     */
+    private static function uptimeLink(AlertEvent $event, Team $team): string
+    {
+        return $event->uptime_check_id !== null
+            ? route('uptime.show', ['current_team' => $team->slug, 'uptimeCheck' => $event->uptime_check_id])
+            : route('uptime.index', ['current_team' => $team->slug]);
+    }
+
+    /**
+     * `[DOWN] Checkout API`, `[RECOVERED] Checkout API after 4 min`,
+     * `[TLS] Checkout API expires in 3 days`.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private static function uptimeTitle(AlertEvent $event, array $context): string
+    {
+        $name = self::uptimeCheckName($context);
+
+        return match ($event->type) {
+            AlertEventType::UptimeRecovered => '[RECOVERED] '.$name
+                .(is_int($context['duration_seconds'] ?? null) ? ' after '.self::durationText($context['duration_seconds']) : ''),
+            AlertEventType::UptimeTlsExpiring => '[TLS] '.$name
+                .(is_int($context['days_left'] ?? null) ? ' expires in '.self::dayCount($context['days_left']) : ' certificate expiring'),
+            default => '[DOWN] '.$name,
+        };
+    }
+
+    /**
+     * `Checkout API is down from eu-west and us-east: HTTP 503.`
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private static function uptimeDownHeadline(array $context): string
+    {
+        $regions = is_array($context['regions'] ?? null) ? array_values(array_filter($context['regions'], is_string(...))) : [];
+        $reason = match ($context['cause'] ?? null) {
+            'status' => is_int($context['status_code'] ?? null) ? 'it answered HTTP '.$context['status_code'] : 'it answered with an error status',
+            'validation' => 'the response failed an assertion'.(self::contextString($context, 'error') !== '' ? ' ('.self::contextString($context, 'error').')' : ''),
+            default => self::contextString($context, 'error') !== '' ? 'no response ('.self::contextString($context, 'error').')' : 'there was no response',
+        };
+
+        return self::uptimeCheckName($context).' is down'
+            .($regions !== [] ? ' from '.self::listText($regions) : '')
+            .': '.$reason
+            .(($context['single_region'] ?? false) === true ? ' — judged from a single region.' : '.');
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     * @return array<string, string>
+     */
+    private static function uptimeFacts(AlertEvent $event, array $context): array
+    {
+        $regions = is_array($context['regions'] ?? null) ? array_values(array_filter($context['regions'], is_string(...))) : [];
+
+        return array_filter([
+            'Check' => self::uptimeCheckName($context),
+            'URL' => trim(self::contextString($context, 'method').' '.self::contextString($context, 'url')),
+            'Project' => self::contextString($context, 'project_name'),
+            'Regions' => $event->type === AlertEventType::UptimeTlsExpiring ? '' : implode(', ', $regions),
+            'Status' => is_int($context['status_code'] ?? null) ? 'HTTP '.$context['status_code'] : '',
+            'Error' => self::contextString($context, 'error'),
+            'Down since' => $event->type === AlertEventType::UptimeRecovered && is_string($context['started_at'] ?? null)
+                ? CarbonImmutable::parse($context['started_at'])->utc()->format('Y-m-d H:i:s').' UTC'
+                : '',
+            'Downtime' => is_int($context['duration_seconds'] ?? null) ? self::durationText($context['duration_seconds']) : '',
+            'Certificate expires' => is_string($context['tls_expires_at'] ?? null)
+                ? CarbonImmutable::parse($context['tls_expires_at'])->utc()->format('Y-m-d H:i').' UTC'
+                : '',
+        ], fn (string $value): bool => $value !== '');
+    }
+
+    /**
+     * The webhook's `uptime` object.
+     *
+     * @param  array<string, mixed>  $context
+     * @return array<string, mixed>
+     */
+    private static function uptimePayload(AlertEvent $event, array $context): array
+    {
+        return [
+            'check' => [
+                'id' => $event->uptime_check_id ?? (is_int($context['check_id'] ?? null) ? $context['check_id'] : null),
+                'name' => self::contextString($context, 'check_name') ?: null,
+                'project' => self::contextString($context, 'project_slug') ?: null,
+            ],
+            'url' => self::contextString($context, 'url') ?: null,
+            'state' => self::contextString($context, 'state') ?: null,
+            'incident' => is_int($context['incident_id'] ?? null) ? [
+                'id' => $context['incident_id'],
+                'started_at' => self::contextString($context, 'started_at') ?: null,
+                'duration_seconds' => is_int($context['duration_seconds'] ?? null) ? $context['duration_seconds'] : null,
+            ] : null,
+            'regions' => is_array($context['regions'] ?? null) ? array_values($context['regions']) : [],
+            'cause' => self::contextString($context, 'cause') ?: null,
+            'status_code' => is_int($context['status_code'] ?? null) ? $context['status_code'] : null,
+            'error' => self::contextString($context, 'error') ?: null,
+            'tls_expires_at' => self::contextString($context, 'tls_expires_at') ?: null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $context
+     */
+    private static function uptimeCheckName(array $context): string
+    {
+        $name = self::contextString($context, 'check_name');
+
+        return $name !== '' ? $name : 'An uptime check';
+    }
+
+    /**
+     * `45 s`, `4 min`, `2 h 5 min`, `3 d 4 h`.
+     */
+    public static function durationText(int $seconds): string
+    {
+        return match (true) {
+            $seconds < 60 => $seconds.' s',
+            $seconds < 3600 => intdiv($seconds, 60).' min',
+            $seconds < 86_400 => intdiv($seconds, 3600).' h'.(intdiv($seconds % 3600, 60) > 0 ? ' '.intdiv($seconds % 3600, 60).' min' : ''),
+            default => intdiv($seconds, 86_400).' d'.(intdiv($seconds % 86_400, 3600) > 0 ? ' '.intdiv($seconds % 86_400, 3600).' h' : ''),
+        };
+    }
+
+    private static function dayCount(int $days): string
+    {
+        return match (true) {
+            $days < 1 => 'less than a day',
+            $days === 1 => '1 day',
+            default => "{$days} days",
+        };
+    }
+
+    /**
+     * `eu-west`, `eu-west and us-east`, `eu-west, us-east and ap-southeast`.
+     *
+     * @param  list<string>  $items
+     */
+    private static function listText(array $items): string
+    {
+        if (count($items) <= 1) {
+            return implode('', $items);
+        }
+
+        $last = array_pop($items);
+
+        return implode(', ', $items).' and '.$last;
     }
 
     /**

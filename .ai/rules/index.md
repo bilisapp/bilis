@@ -29,9 +29,11 @@ Before planning or editing, find the row whose globs match the file's path and r
 | resources/js/pages/metrics/** | .ai/rules/pages-metrics.md |
 | resources/js/pages/** | .ai/rules/pages.md |
 | config/plans.php, app/Services/Plans/** | .ai/rules/plans.md |
+| probe/** | .ai/rules/probe.md |
 | app/Http/Controllers/Project*.php, app/Http/Requests/Projects/** | .ai/rules/projects.md |
 | resources/views/components/public/head.blade.php | .ai/rules/public.md |
 | routes/api.php | .ai/rules/routes.md |
 | resources/views/marketing/tools/** | .ai/rules/tools.md |
 | app/Services/Traces/**, app/Services/Ingest/OtlpTraceMapper.php, app/Services/Ingest/SpanWriter.php, app/Services/Ingest/SpanSemantics.php, app/Http/Controllers/TracesController.php | .ai/rules/traces.md |
+| app/Services/Uptime/**, app/Models/Uptime*.php, app/Enums/Uptime*.php, app/Http/Controllers/Uptime*.php, app/Http/Controllers/Api/Probe*.php, app/Http/Middleware/AuthenticateProbeToken.php, app/Http/Requests/Uptime/**, app/Console/Commands/Uptime*.php, app/Services/Metrics/MetricQuery.php, config/uptime.php, resources/js/pages/uptime/** | .ai/rules/uptime.md |
 | resources/views/marketing/** | .ai/rules/views-marketing.md |

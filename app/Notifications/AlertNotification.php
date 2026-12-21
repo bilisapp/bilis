@@ -119,6 +119,7 @@ class AlertNotification extends Notification implements ShouldQueue
     {
         $message = $this->message();
         $isIssue = in_array($message->state, ['new', 'regressed'], true);
+        $isUptime = in_array($message->state, ['down', 'recovered', 'tls_expiring'], true);
         /** @var array<string, string> $labels */
         $labels = (array) ($message->payload['labels'] ?? []);
         $labelText = $labels !== [] ? AlertMessage::labelText($labels) : null;
@@ -126,11 +127,21 @@ class AlertNotification extends Notification implements ShouldQueue
         // An issue is named by its exception, its service printed under it; a
         // rule by its name, its series' labels under it. Neither is repeated
         // as a fact, and the severity has the state line.
-        $heading = $isIssue && isset($message->facts['Issue'])
-            ? $message->facts['Issue']
-            : self::heading($message->title, $labelText);
-        $subtitle = $isIssue ? ($message->facts['Service'] ?? null) : $labelText;
-        $hidden = $isIssue ? ['Issue', 'Service'] : ['Severity', 'Labels'];
+        $heading = match (true) {
+            $isIssue && isset($message->facts['Issue']) => $message->facts['Issue'],
+            $isUptime && isset($message->facts['Check']) => $message->facts['Check'],
+            default => self::heading($message->title, $labelText),
+        };
+        $subtitle = match (true) {
+            $isIssue => $message->facts['Service'] ?? null,
+            $isUptime => $message->facts['URL'] ?? null,
+            default => $labelText,
+        };
+        $hidden = match (true) {
+            $isIssue => ['Issue', 'Service'],
+            $isUptime => ['Check', 'URL'],
+            default => ['Severity', 'Labels'],
+        };
 
         return (new MailMessage)
             ->subject($message->title)
@@ -139,7 +150,11 @@ class AlertNotification extends Notification implements ShouldQueue
                 'heading' => $heading,
                 'labels' => $subtitle,
                 'facts' => array_diff_key($message->facts, array_flip($hidden)),
-                'actionText' => $isIssue ? 'Open the issue' : 'Open in Bilis',
+                'actionText' => match (true) {
+                    $isIssue => 'Open the issue',
+                    $isUptime => 'Open the check',
+                    default => 'Open in Bilis',
+                },
                 'ruleUrl' => is_string($message->payload['links']['rule'] ?? null) ? $message->payload['links']['rule'] : null,
                 'editUrl' => is_string($message->payload['links']['edit'] ?? null) ? $message->payload['links']['edit'] : null,
                 'footnote' => 'You get this because a Bilis notification channel lists you.',

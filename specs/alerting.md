@@ -22,8 +22,10 @@ came back. Built on the query services Bilis already has, without touching the i
   - free-form query text
   - dashboards — a rule's preview chart is not a saved chart
 - **Later, only if measured:** rollup tables, query coalescing, Alertmanager-style grouping and
-  digests, repeat notifications, uptime incidents as a source (once `specs/uptime.md` step 4
-  ships).
+  digests, repeat notifications.
+- **Uptime (shipped 2026-12-18):** not an `AlertSource`. Its own state machine decides `down`;
+  its events (`uptime_down` / `uptime_recovered` / `uptime_tls_expiring`) ride `alert_events`
+  like issue events and go to channels flagged `uptime_events` (`specs/uptime.md`).
 
 ## Patterns we follow rather than invent
 
@@ -98,23 +100,25 @@ firing instance's condition first turned false; null otherwise), `last_seen_with
 ### `alert_events` — history, append-only
 
 `team_id`, `alert_rule_id` (nullable for issue events), `alert_instance_id` (nullable), `type`
-(`firing` \| `resolved` \| `issue_new` \| `issue_regressed` \| `rule_error`), `labels`, `value`,
-`threshold`, `occurred_at`, `context` (json: deep links into the explorers).
+(`firing` \| `resolved` \| `issue_new` \| `issue_regressed` \| `rule_error` \| `uptime_down` \|
+`uptime_recovered` \| `uptime_tls_expiring`), `uptime_check_id` (nullable; uptime events only),
+`labels`, `value`, `threshold`, `occurred_at`, `context` (json: deep links into the explorers).
 
 - Unique `dedupe_key`: `rule:{id}:{labels_hash}:{type}:{evaluated_at}` for rule events, and
   `issue:{project}:{fingerprint}:new` / `issue:{project}:{fingerprint}:regressed:{resolved_at unix}`
-  for issue events. A retried job writes nothing
+  for issue events; uptime events' keys are in `specs/uptime.md`. A retried job writes nothing
   twice and notifies nothing twice.
 - Pruned after 90 days.
 
 ### `notification_channels`
 
 `team_id`, `type` (`email` \| `slack` \| `webhook`), `name`, `config` (encrypted cast: addresses or
-`members`, URL, `whsec_` secret), `enabled`, `issue_events` (default false), `last_failed_at`,
-`last_error`.
+`members`, URL, `whsec_` secret), `enabled`, `issue_events` and `uptime_events` (both default false),
+`last_failed_at`, `last_error`.
 
 The pivot `alert_rule_notification_channel` links rules to channels. Issue events go to the team's
-channels flagged `issue_events` (a boolean on the channel). This is kept simple deliberately: no
+channels flagged `issue_events`, uptime events to those flagged `uptime_events` (booleans on the
+channel). This is kept simple deliberately: no
 routing tree.
 
 ## Evaluation

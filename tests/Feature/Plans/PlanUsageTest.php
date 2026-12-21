@@ -222,6 +222,9 @@ it('sums today\'s metric data points across all five metric tables in one statem
         ->and(substr_count($body, 'ProjectId IN {projectIds:Array(String)}'))->toBe(5)
         ->and(substr_count($body, "TimeUnix >= {from:DateTime('UTC')}"))->toBe(5)
         ->and(substr_count($body, "TimeUnix <= {to:DateTime('UTC')}"))->toBe(5)
+        // Uptime results are not metered (specs/uptime.md); a team's own service called "uptime" is.
+        ->and(substr_count($body, "AND NOT (ServiceName = {uptimeService:String} AND startsWith(MetricName, 'httpcheck.'))"))->toBe(5)
+        ->and($query['param_uptimeService'])->toBe('uptime')
         // Bound, never interpolated; and R4: no bucket expression.
         ->and($body)->not->toContain($ids[0])
         ->and($body)->not->toContain('toStartOf')

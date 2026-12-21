@@ -19,3 +19,13 @@ test('default alerts are provisioned every fifteen minutes without overlapping',
         ->and($provision->expression)->toBe('*/15 * * * *')
         ->and($provision->withoutOverlapping)->toBeTrue();
 });
+
+test('uptime checks are judged every minute, on one server, without overlapping', function () {
+    $evaluate = collect(app(Schedule::class)->events())
+        ->first(fn (Event $event): bool => str_contains((string) $event->command, 'uptime:evaluate'));
+
+    expect($evaluate)->not->toBeNull()
+        ->and($evaluate->expression)->toBe('* * * * *')
+        ->and($evaluate->withoutOverlapping)->toBeTrue()
+        ->and($evaluate->onOneServer)->toBeTrue();
+});

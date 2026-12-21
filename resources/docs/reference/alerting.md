@@ -17,8 +17,9 @@ automatically — new teams as soon as they are created, existing teams on the
 next check (every 15 minutes):
 
 - a **Team email** channel that sends to every member of the team, with
-  [issue events](#issue-events) switched on, so you hear about new and
-  regressed issues from day one;
+  [issue events](#issue-events) and [uptime events](#uptime-events) switched
+  on, so you hear about new and regressed issues and checks going down from
+  day one;
 - the **recommended rules** below, each installed once your team sends the
   kind of data it watches. Every rule covers all of the team's projects,
   including ones you add later, and splits by service or host, so a new
@@ -281,7 +282,9 @@ Each delivery is a JSON body following
 
 `type` is one of `alert.firing`, `alert.resolved`, `alert.rule_error` (with
 `data.error` set), `alert.issue_new` and `alert.issue_regressed` (see
-[Issue events](#issue-events); `data.rule` is `null`) and `alert.test`.
+[Issue events](#issue-events); `data.rule` is `null`), `alert.uptime_down`,
+`alert.uptime_recovered` and `alert.uptime_tls_expiring` (see
+[Uptime events](#uptime-events); `data.rule` is `null`) and `alert.test`.
 `links.explorer` opens the logs, traces or metrics view filtered to the rule
 and the evaluated window — or, for an issue event, the issue's own page.
 `data.issue` is `null` for rule events; for an issue event it describes the
@@ -368,6 +371,37 @@ Two limits come from how issues are watched:
 - A regression is noticed only if Bilis checks within about three minutes of
   the event arriving. If the scheduler was down for longer, the regression is
   visible on the Issues page and is announced on the issue's next event.
+
+## Uptime events
+
+A channel can also opt in to **uptime events** (a second switch on the
+channel): a message when an [uptime check](/docs/reference/uptime) goes
+**down**, when it **recovers**, and when its TLS certificate is about to
+**expire** (14 and 3 days out, once each per certificate). Like issue events
+they go to every enabled channel of the team with the switch on, never to a
+rule's channels, and each is sent once.
+
+Titles read `[DOWN] Checkout API`, `[RECOVERED] Checkout API after 4 min` and
+`[TLS] Checkout API expires in 3 days`, and link to the check's page. A
+muted check still records its events on the Alerts history, but sends
+nothing. For these events `data.uptime` describes the check:
+
+```json
+"uptime": {
+  "check": { "id": 42, "name": "Checkout API", "project": "shop" },
+  "url": "https://api.shop.example/health",
+  "state": "down",
+  "incident": { "id": 311, "started_at": "2026-12-18T12:03:30Z", "duration_seconds": null },
+  "regions": ["eu-west", "us-east"],
+  "cause": "status",
+  "status_code": 503,
+  "error": "HTTP 503",
+  "tls_expires_at": null
+}
+```
+
+`incident.duration_seconds` is set on `alert.uptime_recovered`; `tls_expires_at` on `alert.uptime_tls_expiring`.
+`data.uptime` is `null` for every other event.
 
 ## Monitoring the alerter
 

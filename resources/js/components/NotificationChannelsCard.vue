@@ -88,6 +88,7 @@ type ChannelForm = {
     secret: string;
     enabled: boolean;
     issue_events: boolean;
+    uptime_events: boolean;
 };
 
 const form = useForm<ChannelForm>({
@@ -99,6 +100,7 @@ const form = useForm<ChannelForm>({
     secret: '',
     enabled: true,
     issue_events: false,
+    uptime_events: false,
 });
 
 function openCreate() {
@@ -112,6 +114,7 @@ function openCreate() {
         secret: '',
         enabled: true,
         issue_events: false,
+        uptime_events: false,
     });
     form.reset();
     form.clearErrors();
@@ -129,6 +132,7 @@ function openEdit(channel: NotificationChannelSummary) {
         secret: '',
         enabled: channel.enabled,
         issue_events: channel.issueEvents,
+        uptime_events: channel.uptimeEvents,
     });
     form.reset();
     form.clearErrors();
@@ -151,6 +155,7 @@ function payload(data: ChannelForm) {
         name: data.name,
         enabled: data.enabled,
         issue_events: data.issue_events,
+        uptime_events: data.uptime_events,
         config,
     };
 }
@@ -332,6 +337,11 @@ const lastFailure = (channel: NotificationChannelSummary) =>
                                 v-if="channel.issueEvents"
                                 class="inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-medium text-foreground/80 ring-1 ring-border ring-inset"
                                 >Issues too</span
+                            >
+                            <span
+                                v-if="channel.uptimeEvents"
+                                class="inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[11px] font-medium text-foreground/80 ring-1 ring-border ring-inset"
+                                >Uptime too</span
                             >
                         </div>
                         <p class="truncate text-xs text-muted-foreground">
@@ -604,6 +614,24 @@ const lastFailure = (channel: NotificationChannelSummary) =>
                                 for="channel-issue-events"
                                 class="font-normal"
                                 >Also send new and regressed issues</Label
+                            >
+                        </div>
+                    </div>
+
+                    <div class="flex items-start gap-3">
+                        <Checkbox
+                            id="channel-uptime-events"
+                            :model-value="form.uptime_events"
+                            @update:model-value="
+                                form.uptime_events = $event === true
+                            "
+                        />
+                        <div class="grid gap-1">
+                            <Label
+                                for="channel-uptime-events"
+                                class="font-normal"
+                                >Also send uptime checks going down, recovering
+                                and expiring certificates</Label
                             >
                         </div>
                     </div>

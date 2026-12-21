@@ -23,8 +23,10 @@ use Illuminate\Support\Facades\Notification;
  * `Notification::route()`, so one failing channel never blocks another:
  *
  * - a rule's event → the rule's enabled channels;
- * - an event without a rule (issue_new / issue_regressed) → the team's
- *   enabled channels flagged `issue_events`.
+ * - an issue event (issue_new / issue_regressed) → the team's enabled
+ *   channels flagged `issue_events`;
+ * - an uptime event (uptime_down / uptime_recovered / uptime_tls_expiring)
+ *   → the team's enabled channels flagged `uptime_events`.
  */
 class AlertNotifier
 {
@@ -94,7 +96,7 @@ class AlertNotifier
         return NotificationChannel::query()
             ->where('team_id', $event->team_id)
             ->where('enabled', true)
-            ->where('issue_events', true)
+            ->where($event->type->isUptime() ? 'uptime_events' : 'issue_events', true)
             ->orderBy('id')
             ->get();
     }

@@ -20,7 +20,9 @@ use Illuminate\Support\Carbon;
  * `dedupe_key` is unique: `rule:{id}:{labels_hash}:{type}:{evaluated_at}` for
  * rule events; `issue:{project}:{fingerprint}:new` and
  * `issue:{project}:{fingerprint}:regressed:{resolved_at unix}` for issue
- * events (`IssueAlertScan`). A retried job therefore writes, and notifies, nothing twice.
+ * events (`IssueAlertScan`); `uptime:{check}:{incident}:down|recovered` and
+ * `uptime:{check}:tls:{expiry date}:{threshold days}` for uptime events
+ * (`UptimeEvaluator`). A retried job therefore writes, and notifies, nothing twice.
  *
  * Pruned by the scheduled `model:prune` after `alerting.events_retention_days`.
  *
@@ -28,6 +30,7 @@ use Illuminate\Support\Carbon;
  * @property int $team_id
  * @property int|null $alert_rule_id
  * @property int|null $alert_instance_id
+ * @property int|null $uptime_check_id
  * @property AlertEventType $type
  * @property array<string, string> $labels
  * @property float|null $value
@@ -41,11 +44,13 @@ use Illuminate\Support\Carbon;
  * @property-read Team $team
  * @property-read AlertRule|null $rule
  * @property-read AlertInstance|null $instance
+ * @property-read UptimeCheck|null $uptimeCheck
  */
 #[Fillable([
     'team_id',
     'alert_rule_id',
     'alert_instance_id',
+    'uptime_check_id',
     'type',
     'labels',
     'value',
@@ -104,6 +109,16 @@ class AlertEvent extends Model
     public function instance(): BelongsTo
     {
         return $this->belongsTo(AlertInstance::class, 'alert_instance_id');
+    }
+
+    /**
+     * Get the uptime check the event is about, while it still exists.
+     *
+     * @return BelongsTo<UptimeCheck, $this>
+     */
+    public function uptimeCheck(): BelongsTo
+    {
+        return $this->belongsTo(UptimeCheck::class);
     }
 
     /**

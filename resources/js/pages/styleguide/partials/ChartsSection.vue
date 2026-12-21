@@ -5,6 +5,7 @@ import ChartCanvas from '@/components/ChartCanvas.vue';
 import DitherSparkline from '@/components/DitherSparkline.vue';
 import IssueHistogram from '@/components/IssueHistogram.vue';
 import ThresholdChart from '@/components/ThresholdChart.vue';
+import UptimeResponseChart from '@/components/UptimeResponseChart.vue';
 import { useChartTokens } from '@/composables/useChartTokens';
 import type { BilisChartOption } from '@/lib/echarts';
 import { SEVERITY_LEVELS } from '@/lib/logs';
@@ -16,6 +17,7 @@ import {
     CHART_VOLUME_DAYS,
     DEMO_ALERT_COMPARE_PREVIEW,
     DEMO_ALERT_PREVIEW,
+    DEMO_UPTIME_RESPONSE_TIMES,
     demoIssueHistograms,
     SPARKLINE_ERRORS_24H,
     SPARKLINE_HOUR_LABELS,
@@ -371,6 +373,31 @@ const issueHistograms = demoIssueHistograms();
                     aggregation="count"
                     condition=">"
                     :threshold="25"
+                    height="6rem"
+                />
+            </div>
+        </DemoBlock>
+
+        <DemoBlock
+            title="UptimeResponseChart"
+            description="An uptime check's response time, one line per probe region — each region is a data series and spends the chart palette in order. Only successful runs have a time, so a failed run breaks its line rather than dipping to zero, and every interval that held a failure is shaded in --severity-error on its region's line. Below: loading, storage that did not answer, and a range with no runs."
+        >
+            <UptimeResponseChart :response-times="DEMO_UPTIME_RESPONSE_TIMES" />
+            <div class="grid gap-4 md:grid-cols-3">
+                <UptimeResponseChart :response-times="null" height="6rem" />
+                <UptimeResponseChart
+                    :response-times="{
+                        ...DEMO_UPTIME_RESPONSE_TIMES,
+                        regions: [],
+                        unavailable: true,
+                    }"
+                    height="6rem"
+                />
+                <UptimeResponseChart
+                    :response-times="{
+                        ...DEMO_UPTIME_RESPONSE_TIMES,
+                        regions: [],
+                    }"
                     height="6rem"
                 />
             </div>

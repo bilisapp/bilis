@@ -24,6 +24,7 @@ use Illuminate\Support\Str;
  * @property-read Collection<int, ProjectApiKey> $apiKeys
  * @property-read Collection<int, ProjectRepository> $repositories
  * @property-read Collection<int, FixJob> $fixJobs
+ * @property-read Collection<int, UptimeCheck> $uptimeChecks
  */
 #[Fillable(['team_id', 'name', 'slug', 'allowed_origins'])]
 class Project extends Model
@@ -83,6 +84,16 @@ class Project extends Model
     public function fixJobs(): HasMany
     {
         return $this->hasMany(FixJob::class);
+    }
+
+    /**
+     * Get the project's uptime checks.
+     *
+     * @return HasMany<UptimeCheck, $this>
+     */
+    public function uptimeChecks(): HasMany
+    {
+        return $this->hasMany(UptimeCheck::class);
     }
 
     /**

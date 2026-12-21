@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property array<string, mixed> $config
  * @property bool $enabled
  * @property bool $issue_events
+ * @property bool $uptime_events
  * @property Carbon|null $last_failed_at
  * @property string|null $last_error
  * @property Carbon|null $created_at
@@ -42,6 +43,7 @@ use Illuminate\Support\Carbon;
     'config',
     'enabled',
     'issue_events',
+    'uptime_events',
     'last_failed_at',
     'last_error',
 ])]
@@ -59,7 +61,7 @@ class NotificationChannel extends Model
      * whether one is set. Email addresses are shown, since they are what the
      * edit dialog edits and they grant nothing.
      *
-     * @return array{id: int, type: string, name: string, enabled: bool, issueEvents: bool, target: string, recipients: string|null, addresses: list<string>, host: string|null, hasSecret: bool, lastFailedAt: string|null, lastError: string|null}
+     * @return array{id: int, type: string, name: string, enabled: bool, issueEvents: bool, uptimeEvents: bool, target: string, recipients: string|null, addresses: list<string>, host: string|null, hasSecret: bool, lastFailedAt: string|null, lastError: string|null}
      */
     public function toSummary(): array
     {
@@ -84,6 +86,7 @@ class NotificationChannel extends Model
             'name' => $this->name,
             'enabled' => $this->enabled,
             'issueEvents' => $this->issue_events,
+            'uptimeEvents' => $this->uptime_events,
             'target' => $target,
             'recipients' => $members ? 'members' : null,
             'addresses' => $addresses,
@@ -126,6 +129,7 @@ class NotificationChannel extends Model
             'config' => 'encrypted:array',
             'enabled' => 'boolean',
             'issue_events' => 'boolean',
+            'uptime_events' => 'boolean',
             'last_failed_at' => 'datetime',
         ];
     }

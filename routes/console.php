@@ -35,6 +35,13 @@ Schedule::command('alerts:evaluate')->everyMinute()->withoutOverlapping(2)->onOn
  */
 Schedule::command('alerts:provision')->everyFifteenMinutes()->withoutOverlapping()->onOneServer()->description('Install and update the default alert rules for every team');
 
+/*
+ * Uptime: judge every check from its probes' latest runs, open and close
+ * incidents, and record down / recovered / certificate events
+ * (specs/uptime.md). Inline — one ClickHouse read a tick.
+ */
+Schedule::command('uptime:evaluate')->everyMinute()->withoutOverlapping(2)->onOneServer()->runInBackground()->description('Judge uptime checks and record incidents');
+
 Schedule::call(function () {
     TeamInvitation::query()
         ->whereNotNull('expires_at')

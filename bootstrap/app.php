@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\AuthenticateProbeToken;
 use App\Http\Middleware\AuthenticateProjectApiKey;
 use App\Http\Middleware\AuthenticatePublicKey;
 use App\Http\Middleware\HandleAppearance;
@@ -56,6 +57,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'project.api-key' => AuthenticateProjectApiKey::class,
+            'probe.token' => AuthenticateProbeToken::class,
             'project.public-key' => AuthenticatePublicKey::class,
             'envelope.cors' => HandleEnvelopeCors::class,
             'ayos.signature' => VerifyAyosSignature::class,

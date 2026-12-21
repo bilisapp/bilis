@@ -1024,7 +1024,11 @@ class AlertsController extends Controller
             'id' => $event->id,
             'type' => $event->type->value,
             'ruleId' => $event->alert_rule_id,
-            'ruleName' => $event->rule?->name,
+            'ruleName' => match (true) {
+                $event->rule !== null => $event->rule->name,
+                $event->type->isUptime() && is_string($event->context['check_name'] ?? null) => $event->context['check_name'],
+                default => null,
+            },
             'source' => $event->rule?->source,
             'query' => $event->rule === null ? null : (object) $event->rule->query,
             'condition' => $event->judgedCondition()?->value,
