@@ -15,7 +15,7 @@ use Illuminate\Support\Carbon;
  * response is deterministic (sorted by key) so its ETag only moves when a
  * target does.
  *
- * @phpstan-type Target array{key: string, url: string, method: string, headers: array<string, string>, body: string, interval: int, timeout: int, follow_redirects: bool, canary: bool, validations: list<array{type: string, value: string, path?: string}>}
+ * @phpstan-type Target array{key: string, url: string, method: string, headers: object, body: string, interval: int, timeout: int, follow_redirects: bool, canary: bool, validations: list<array{type: string, value: string, path?: string}>}
  */
 class ProbeTargets
 {
@@ -58,7 +58,7 @@ class ProbeTargets
         $changedAt = $changed === '' ? null : Carbon::parse($changed, 'UTC');
 
         return [
-            'etag' => '"v1-'.hash('sha256', (string) json_encode([
+            'etag' => '"v2-'.hash('sha256', (string) json_encode([
                 (int) ($row->checks ?? 0), (int) ($row->enabled ?? 0), (int) ($row->newest ?? 0), $changed,
                 $probe->name, $probe->region, $probe->shard, $probe->shards,
                 $this->config->get('uptime.timeout'), $this->config->get('uptime.poll_interval'), $this->config->get('uptime.canaries'),
@@ -92,7 +92,9 @@ class ProbeTargets
                         'key' => $check->target_key,
                         'url' => $check->url,
                         'method' => $check->method,
-                        'headers' => array_map('strval', $check->headers ?? []),
+                        // An object, or no headers would encode as `[]`, which the
+                        // probe's Go map refuses along with the whole document.
+                        'headers' => (object) array_map('strval', $check->headers ?? []),
                         'body' => (string) $check->body,
                         'interval' => $check->interval,
                         'timeout' => $timeout,
@@ -130,7 +132,7 @@ class ProbeTargets
             'key' => self::canaryKey($url),
             'url' => $url,
             'method' => 'GET',
-            'headers' => [],
+            'headers' => (object) [],
             'body' => '',
             'interval' => 60,
             'timeout' => $timeout,

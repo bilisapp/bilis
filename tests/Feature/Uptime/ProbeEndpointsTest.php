@@ -112,6 +112,17 @@ function insertedGauges(): array
 }
 
 describe('GET /api/v1/probe/config', function () {
+    it('encodes headers as an object even when there are none', function () {
+        // The probe decodes them into a Go map: one `[]` refuses the whole document.
+        config(['uptime.canaries' => ['https://canary.example/ok']]);
+        UptimeCheck::factory()->create(['headers' => null]);
+
+        $body = $this->getJson('/api/v1/probe/config', ['Authorization' => 'Bearer '.PROBE_TOKEN])->assertOk()->getContent();
+
+        expect(json_decode((string) $body)->targets)->toHaveCount(2)
+            ->each(fn ($target) => $target->headers->toBeObject());
+    });
+
     it('refuses a missing or unknown token, and a project API key', function () {
         $project = Project::factory()->create();
         ProjectApiKey::factory()->forProject($project)->withPlainKey('bilis_'.str_repeat('k', 40))->create();
@@ -174,13 +185,13 @@ describe('GET /api/v1/probe/config', function () {
 
         // Too soon after the edit to trust the version: the tag is the body's.
         $fresh = $this->getJson('/api/v1/probe/config', $headers)->assertOk()->headers->get('ETag');
-        expect($fresh)->not->toStartWith('"v1-');
+        expect($fresh)->not->toStartWith('"v2-');
 
         $this->travel(10)->seconds();
 
         // Settled: a content tag is answered once more in full, with the version tag…
         $etag = $this->getJson('/api/v1/probe/config', [...$headers, 'If-None-Match' => $fresh])->assertOk()->headers->get('ETag');
-        expect($etag)->toStartWith('"v1-');
+        expect($etag)->toStartWith('"v2-');
 
         // …which then answers 304 without selecting a single check's request.
         DB::enableQueryLog();
