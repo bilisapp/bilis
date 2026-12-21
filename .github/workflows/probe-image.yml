@@ -1,0 +1,101 @@
+name: probe image
+
+# Tests the uptime probe and publishes ghcr.io/bilisapp/bilis-probe.
+#
+#   push to main touching probe/   -> latest, sha-<commit>
+#   tag probe-v1.2.3               -> 1.2.3, 1.2
+#   pull request touching probe/   -> tests and a build, nothing published
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'probe-v*.*.*'
+    paths:
+      - 'probe/**'
+      - '.github/workflows/probe-image.yml'
+  pull_request:
+    paths:
+      - 'probe/**'
+      - '.github/workflows/probe-image.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: probe/go.mod
+          cache: false
+
+      - name: Check formatting, vet and test
+        run: make -C probe check
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Work out tags and labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/bilis-probe
+          flavor: latest=false
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+            type=match,pattern=probe-v(\d+\.\d+\.\d+),group=1
+            type=match,pattern=probe-v(\d+\.\d+),group=1
+          labels: |
+            org.opencontainers.image.title=bilis-probe
+            org.opencontainers.image.description=Uptime probe for Bilis
+
+      # No QEMU: the Dockerfile cross-compiles, and the final stage runs nothing.
+      - name: Build and publish
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: probe
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,mode=max' || '' }}

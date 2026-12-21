@@ -27,12 +27,14 @@ Every setting is an environment variable; a flag of the same meaning overrides i
 **Docker**
 
 ```sh
-docker build --build-arg VERSION=1.0.0 -t bilis-probe .
 docker run -d --name bilis-probe --restart unless-stopped \
   -e BILIS_URL=https://bilis.app -e BILIS_PROBE_TOKEN=… \
   -e BILIS_PROBE_HEALTH_ADDR=:8080 -p 127.0.0.1:8080:8080 \
-  bilis-probe
+  ghcr.io/bilisapp/bilis-probe:latest
 ```
+
+The image is built for amd64 and arm64 by `.github/workflows/probe-image.yml`: `latest` and `sha-<commit>` from
+`main`, and `1.2.3` and `1.2` from a `probe-v1.2.3` git tag. To build it yourself: `docker build -t bilis-probe .`
 
 **systemd**
 
