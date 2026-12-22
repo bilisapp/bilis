@@ -14,7 +14,6 @@ use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocsApiKeyController;
 use App\Http\Controllers\DocsController;
-use App\Http\Controllers\FeaturesController;
 use App\Http\Controllers\GlossaryController;
 use App\Http\Controllers\InstallScriptController;
 use App\Http\Controllers\IssuesController;
@@ -177,11 +176,16 @@ Route::post('contact', [ContactController::class, 'store'])
     ->middleware([$english, 'throttle:5,10'])
     ->name('contact.store');
 
-/**
- * Public documentation, rendered from `resources/docs/{section}/{page}.md`.
- * Blade only — these pages must read without JavaScript and be indexable.
+/*
+ * The features: an index, and one page for each. `App\Services\Localization\PublicMenu`
+ * is the map every menu, the footer, the sitemap and llms.txt link from, so a
+ * page added here is added there too.
  */
-Route::get('features', FeaturesController::class)->middleware($english)->name('features');
+Route::view('features', 'marketing.features')->middleware($english)->name('features');
+
+foreach (['logs', 'traces', 'metrics', 'issues', 'alerts', 'uptime', 'status-pages', 'autofix'] as $feature) {
+    Route::view("features/{$feature}", "marketing.features.{$feature}")->middleware($english)->name("features.{$feature}");
+}
 
 /*
  * The MCP page. It lives under /features because `/mcp` is the server itself —

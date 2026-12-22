@@ -21,7 +21,7 @@ test('the page is published and linked from where people meet log search', funct
         expect((string) file_get_contents(resource_path($path)))->toContain('/docs/reference/log-search');
     }
 
-    $this->get(route('features'))->assertOk()->assertSee(route('docs.show', ['section' => 'reference', 'page' => 'log-search']));
+    $this->get(route('features.logs'))->assertOk()->assertSee(route('docs.show', ['section' => 'reference', 'page' => 'log-search']));
 });
 
 test('every example on the page is a query Bilis can read', function () {

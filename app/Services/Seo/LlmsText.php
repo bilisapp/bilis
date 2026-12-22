@@ -8,6 +8,7 @@ use App\Services\Docs\DocsPage;
 use App\Services\Docs\DocsRepository;
 use App\Services\Glossary\GlossaryEntry;
 use App\Services\Glossary\GlossaryRepository;
+use App\Services\Localization\PublicMenu;
 use App\Services\Localization\PublicPages;
 use App\Services\Plans\PlanLimits;
 use App\Services\Tools\ToolCatalog;
@@ -40,8 +41,11 @@ class LlmsText
             "> {$name} stores logs, traces and metrics in OpenTelemetry formats on a server you run. People search them in a web interface and coding agents read them through a read-only MCP server. A hosted service with a free plan is also available.",
             implode("\n", array_map(fn (string $fact): string => '- '.$fact, $this->facts($name))),
             $this->section('Product', [
-                $this->link('Features', route('features'), 'What the product does, and what it leaves out.'),
-                $this->link('MCP server', route('features.mcp'), 'How a coding agent connects and what it can read.'),
+                $this->link('Features', route('features'), 'Everything the product does, with a page for each feature.'),
+                ...array_map(
+                    fn (array $feature): string => $this->link($feature['name'], route($feature['page']), $feature['detail'].'.'),
+                    array_merge(...array_values(PublicMenu::features())),
+                ),
                 $this->link('Pricing', route('pricing'), 'The hosted Free plan and its limits. Self-hosting is free.'),
                 $this->link('Contact', route('contact.show'), 'Questions, and anything larger than the Free plan.'),
             ]),

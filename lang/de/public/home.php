@@ -82,7 +82,7 @@ return [
 
     'compare' => [
         'title' => 'Schaust du dir auch Better Stack an?',
-        'lead' => 'Es ist ein gutes Produkt und kann mehr als Bilis. Wenn du um 3 Uhr nachts einen Anruf brauchst, nimm Better Stack. Wenn es auf deiner eigenen Maschine laufen soll, nimm uns.',
+        'lead' => 'Better Stack ist ein gehosteter Dienst. Bilis läuft auf Wunsch auf deiner eigenen Maschine, ohne Rechnung pro Gigabyte und ohne Preis pro Person.',
         'aspect' => 'Kriterium',
         'yes' => 'Ja',
         'no' => 'Nein',

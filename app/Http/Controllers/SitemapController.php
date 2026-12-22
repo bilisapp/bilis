@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\Blog\BlogRepository;
 use App\Services\Docs\DocsRepository;
 use App\Services\Glossary\GlossaryRepository;
+use App\Services\Localization\PublicMenu;
 use App\Services\Localization\PublicPages;
 use App\Services\Seo\LlmsText;
 use App\Services\Seo\StructuredData;
@@ -31,7 +32,10 @@ class SitemapController extends Controller
         $urls = [
             ...$this->entries('home'),
             ...$this->entries('features'),
-            ...$this->entries('features.mcp'),
+            ...array_merge(...array_map(
+                fn (array $feature): array => $this->entries($feature['page']),
+                array_merge(...array_values(PublicMenu::features())),
+            )),
             ...$this->entries('pricing'),
             ...$this->entries('contact.show'),
             ...$this->entries('compare.datadog'),

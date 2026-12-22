@@ -82,7 +82,7 @@ return [
 
     'compare' => [
         'title' => 'Vous regardez aussi Better Stack ?',
-        'lead' => 'C’est un bon produit, et il en fait plus que Bilis. S’il vous faut un appel à 3 h du matin, choisissez-le. Si vous le voulez sur votre propre machine, choisissez-nous.',
+        'lead' => 'Better Stack est un service hébergé. Bilis tourne sur votre propre machine si vous le souhaitez, sans facture au gigaoctet ni prix par personne.',
         'aspect' => 'Critère',
         'yes' => 'Oui',
         'no' => 'Non',

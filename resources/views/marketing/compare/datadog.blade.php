@@ -218,8 +218,8 @@
             </ul>
 
             <p class="mt-6 text-sm text-muted-foreground">
-                <a href="{{ route('features') }}#limits"
-                   class="underline underline-offset-2 hover:text-foreground">The full list on the features page &rarr;</a>
+                <a href="{{ route('docs.show', ['section' => 'reference', 'page' => 'limits-and-behavior']) }}"
+                   class="underline underline-offset-2 hover:text-foreground">Limits and behavior, in full &rarr;</a>
             </p>
         </div>
     </section>

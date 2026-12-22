@@ -15,7 +15,7 @@ For developers who run their own apps, alone or in a team of two or three, and a
 Like a colleague who has been paged before: calm, exact and a little dry. The joke goes in the picture. The words stay plain.
 
 - Short sentences. Say what happens to the reader, not what the software is made of.
-- Say what it can't do on the same page as what it can.
+- Be proud of it. Say what it does and stop there; limits live in the docs. Never imply something it can't do.
 - An example outage is labelled as an example.
 - A fact about another product has a date and a public page behind it.
 

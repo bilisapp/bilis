@@ -40,7 +40,11 @@
         ['key' => 'pricing', 'label' => __('public/chrome.nav.pricing'), 'page' => 'pricing'],
     ];
 
-    $active = in_array($current, ['blog', 'tools', 'glossary', 'compare'], true) ? 'learn' : $current;
+    $active = match (true) {
+        in_array($current, ['blog', 'tools', 'glossary', 'compare'], true) => 'learn',
+        $current === 'feature' => 'features',
+        default => $current,
+    };
 @endphp
 
 <header @class([

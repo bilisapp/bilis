@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Services\Blog\BlogRepository;
 use App\Services\Glossary\GlossaryRepository;
+use App\Services\Localization\PublicMenu;
 use App\Services\Tools\ToolCatalog;
 
 use function Pest\Laravel\get;
@@ -39,6 +40,14 @@ it('lists the tools and the glossary', function () {
 
     foreach (app(GlossaryRepository::class)->entries() as $entry) {
         expect($urls)->toHaveKey($entry->url(), $entry->updated?->toDateString());
+    }
+});
+
+it('lists every feature page', function () {
+    $urls = sitemapUrls();
+
+    foreach (array_merge(...array_values(PublicMenu::features())) as $feature) {
+        expect($urls)->toHaveKey(route($feature['page']));
     }
 });
 

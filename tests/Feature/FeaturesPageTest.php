@@ -2,16 +2,19 @@
 
 declare(strict_types=1);
 
+use App\Services\Localization\PublicMenu;
 use Tests\Support\JsonLd;
 use Tests\Support\VisibleFaq;
 
 use function Pest\Laravel\get;
 
+$features = ['logs', 'traces', 'metrics', 'issues', 'alerts', 'uptime', 'status-pages', 'autofix'];
+
 it('renders the features page to a logged-out visitor', function () {
     get(route('features'))
         ->assertOk()
         ->assertSee('<title>Features — '.config('app.name').'</title>', false)
-        ->assertSee('Everything Bilis does, and nothing it does not.');
+        ->assertSee('From the first sign of trouble to the fix.');
 });
 
 it('carries the social card for the features page', function () {
@@ -39,89 +42,86 @@ it('marks the features item as the current one in the public header', function (
     expect(substr($link, 0, 200))->toContain('aria-current="page"');
 });
 
-it('states the four ingest endpoints and their success codes', function () {
-    // The page's whole job is being specific; a rewrite that drops the
-    // contract has removed the reason to read it.
-    get(route('features'))
-        ->assertOk()
-        ->assertSee('/api/v1/logs', false)
-        ->assertSee('/api/v1/traces', false)
-        ->assertSee('/api/v1/ingest', false)
-        ->assertSee('/api/{id}/envelope', false)
-        ->assertSee('OTLP ExportLogsServiceRequest, JSON or protobuf')
-        ->assertSee('OTLP ExportTraceServiceRequest, JSON or protobuf')
-        ->assertSee('Ingest never returns 400 for a bad payload');
-});
-
-it('keeps the storage and limits claims that make the page honest', function () {
-    get(route('features'))
-        ->assertOk()
-        ->assertSee('ORDER BY (ProjectId, Timestamp, ServiceName)')
-        ->assertSee('Written is not backed up')
-        // The hosted Free tier exists now; what stays pinned is that nothing
-        // is purchasable and that self-hosting is not the consolation prize.
-        ->assertSee('Free plan whose limits are')
-        ->assertSee('no checkout, no self-serve billing')
-        ->assertSee('Running it')
-        ->assertDontSee('there is no hosted tier, nothing to buy')
-        ->assertSee('Out on purpose')
-        ->assertSee('On-call and escalation');
-});
-
-it('describes shipped features as shipped and promises nothing', function () {
+it('is an index: one card per feature, each leading to its own page', function () {
     $page = html(get(route('features'))->assertOk());
+    $index = substr($page, strpos($page, '<main>'), strpos($page, '</main>') - strpos($page, '<main>'));
 
-    expect($page)
-        ->toContain('Threshold rules over logs, traces and metrics')
-        ->toContain('marked as regressed')
-        ->toContain('Eleven read-only tools')
-        ->not->toContain('no issue list')
-        ->not->toContain('On the way')
-        ->not->toContain('Until it does, keep whatever already pages you');
-});
-
-it('reads retention and the request ceiling from configuration', function () {
-    config([
-        'legal.log_retention_days' => 45,
-        'legal.trace_summary_retention_days' => 120,
-        'security.ingest_rate_limit' => 900,
-        'security.ingest_rate_limit_unauthenticated' => 30,
-    ]);
-
-    get(route('features'))
-        ->assertOk()
-        ->assertSee('Throttled per key: 900 requests a minute, 30 without a key')
-        ->assertSee('A 45-day TTL by default — 120 for trace summaries')
-        ->assertSee('45 days by default, dropped a whole partition at a time');
-});
-
-it('serves the screenshots as webp with reserved space', function () {
-    $page = get(route('features'))->assertOk()->getContent();
-
-    expect($page)->not->toMatch('/screenshot-[a-z-]+\.png/')
-        ->and(substr_count($page, 'decoding="async"'))->toBe(2);
-
-    preg_match_all('/\/(screenshot-[a-z-]+\.webp)/', $page, $files);
-
-    expect($files[1])->toHaveCount(4);
-
-    foreach ($files[1] as $file) {
-        expect(public_path($file))->toBeFile();
+    foreach (array_merge(...array_values(PublicMenu::features())) as $feature) {
+        expect($feature['page'])->toStartWith('features.')
+            ->and($index)->toContain('href="'.route($feature['page']).'"')
+            ->toContain($feature['plate']['image']);
     }
 });
+
+it('still answers the links into the old single page', function (string $anchor) {
+    get(route('features'))->assertOk()->assertSee('id="'.$anchor.'"', false);
+})->with(['viewer', 'traces', 'dashboard', 'issues', 'alerts', 'uptime', 'autofix', 'mcp', 'ingest', 'projects', 'running']);
+
+it('gives every feature a page of its own', function (string $feature) {
+    $route = 'features.'.$feature;
+    $page = (string) get(route($route))->assertOk()->getContent();
+    $item = collect(PublicMenu::features())->flatten(1)->firstWhere('page', $route);
+
+    expect($page)->toMatch('~<link rel="canonical"\s+href="'.preg_quote(route($route), '~').'">~')
+        ->toContain('>'.e($item['plate']['line']).'</h1>')
+        ->toContain($item['plate']['image'])
+        ->not->toContain('data-page=')
+        ->and(substr_count($page, '<h1'))->toBe(1)
+        ->and(JsonLd::nodes($page))->toHaveKeys(['BreadcrumbList', 'FAQPage']);
+
+    VisibleFaq::assertMatches($page, 3);
+
+    // Every address on the page that is ours leads somewhere.
+    preg_match_all('/href="'.preg_quote(url('/docs'), '/').'(\/[^"#]+)/', $page, $docs);
+
+    foreach (array_unique($docs[1]) as $path) {
+        get('/docs'.$path)->assertSuccessful();
+    }
+})->with($features);
+
+it('has a title and description of its own for every feature', function () use ($features) {
+    $seen = [];
+
+    foreach ($features as $feature) {
+        $page = (string) get(route('features.'.$feature))->assertOk()->getContent();
+        preg_match('/<title>(.*?)<\/title>/s', $page, $title);
+        preg_match('/<meta name="description"\s+content="([^"]*)"/', $page, $description);
+
+        expect(mb_strlen(html_entity_decode($description[1])))->toBeGreaterThan(70)->toBeLessThanOrEqual(165);
+        array_push($seen, $title[1], $description[1]);
+    }
+
+    expect(array_unique($seen))->toHaveCount(count($features) * 2);
+});
+
+it('keeps the marketing words the brand rules ban off the feature pages', function (string $feature) {
+    $page = (string) get(route('features.'.$feature))->assertOk()->getContent();
+    $main = strip_tags(substr($page, strpos($page, '<main>'), strpos($page, '</main>') - strpos($page, '<main>')));
+    $rules = json_decode((string) file_get_contents(base_path('marketing/brand/rules.json')), true);
+
+    foreach (array_keys($rules['never']) as $pattern) {
+        expect(preg_match('~'.$pattern.'~i', html_entity_decode($main)))->toBe(0, "{$feature} matches {$pattern}");
+    }
+
+    expect($main)->not->toContain('Honest limits')->not->toContain('Out on purpose');
+})->with($features);
+
+it('reads retention from configuration', function () {
+    config(['legal.log_retention_days' => 45, 'legal.trace_summary_retention_days' => 120]);
+
+    get(route('features.logs'))->assertOk()->assertSee('keeps log lines for 45 days');
+    get(route('features.traces'))->assertOk()->assertSee('for 45 days by default')->assertSee('stays for 120 days');
+});
+
+it('shows the product on every feature page and says the data is an example', function (string $feature) {
+    get(route('features.'.$feature))->assertOk()->assertSee('id="product"', false)->assertSee('Example data.');
+})->with($features);
 
 it('stays Blade only and never boots inertia', function () {
     $response = get(route('features'))->assertOk();
 
-    // The marketing bundle is loaded for the copy buttons; the Inertia root
-    // must never follow it onto a public page.
-    $response->assertSee('marketing', false)
-        ->assertDontSee('data-page=', false)
+    $response->assertDontSee('data-page=', false)
         ->assertDontSee('data-fold-gradient', false);
-});
-
-it('publishes one visible FAQ that matches its structured data', function () {
-    VisibleFaq::assertMatches(get(route('features'))->assertOk()->getContent(), 6);
 });
 
 it('describes the software in structured data', function () {

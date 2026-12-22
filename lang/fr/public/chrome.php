@@ -113,7 +113,7 @@ return [
             ],
             'datadog' => [
                 'name' => 'Bilis et Datadog',
-                'detail' => 'Y compris ce que nous ne faisons pas',
+                'detail' => 'Coût et périmètre, côte à côte',
             ],
         ],
     ],

@@ -18,15 +18,15 @@ final class PublicMenu
 {
     /** Item key to page, route parameters, fragment and the drawing beside it. */
     private const ITEMS = [
-        'logs' => ['features', [], '#viewer', 'flounder'],
-        'traces' => ['features', [], '#traces', 'turtle'],
-        'metrics' => ['features', [], '#dashboard', 'seahorses'],
-        'issues' => ['features', [], '#issues', 'shoal'],
-        'alerts' => ['features', [], '#alerts', 'pufferfish'],
-        'uptime' => ['features', [], '#uptime', 'terns'],
-        'status' => ['docs.show', ['section' => 'reference', 'page' => 'uptime'], '#status-pages', 'lighthouse'],
+        'logs' => ['features.logs', [], '', 'flounder'],
+        'traces' => ['features.traces', [], '', 'turtle'],
+        'metrics' => ['features.metrics', [], '', 'seahorses'],
+        'issues' => ['features.issues', [], '', 'shoal'],
+        'alerts' => ['features.alerts', [], '', 'pufferfish'],
+        'uptime' => ['features.uptime', [], '', 'terns'],
+        'status' => ['features.status-pages', [], '', 'lighthouse'],
         'agent' => ['features.mcp', [], '', 'anchovy'],
-        'autofix' => ['features', [], '#autofix', 'wrasse'],
+        'autofix' => ['features.autofix', [], '', 'wrasse'],
         'quickstart' => ['docs.show', ['section' => 'getting-started', 'page' => 'quickstart'], '', null],
         'blog' => ['blog.index', [], '', null],
         'glossary' => ['glossary.index', [], '', null],
@@ -55,6 +55,17 @@ final class PublicMenu
     public static function features(): array
     {
         return self::groups(self::FEATURES);
+    }
+
+    /**
+     * One feature by its key, for the page about it.
+     *
+     * @param  key-of<self::ITEMS>  $key
+     * @return MenuItem
+     */
+    public static function feature(string $key): array
+    {
+        return self::item($key);
     }
 
     /**

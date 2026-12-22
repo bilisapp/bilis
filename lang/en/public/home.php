@@ -82,7 +82,7 @@ return [
 
     'compare' => [
         'title' => 'Looking at Better Stack too?',
-        'lead' => 'It’s a good product and it does more than Bilis. If you need a phone call at 3 am, choose them. If you want it on your own machine, choose us.',
+        'lead' => 'Better Stack is a hosted service. Bilis runs on your own machine if you want it there, with no bill per gigabyte and no price per person.',
         'aspect' => 'What to compare',
         'yes' => 'Yes',
         'no' => 'No',

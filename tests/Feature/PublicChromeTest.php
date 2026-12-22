@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Vite;
 $surfaces = [
     'home' => fn () => route('home'),
     'features' => fn () => route('features'),
+    'feature' => fn () => route('features.uptime'),
     'pricing' => fn () => route('pricing'),
     'contact' => fn () => route('contact.show'),
     'blog' => fn () => route('blog.index'),
