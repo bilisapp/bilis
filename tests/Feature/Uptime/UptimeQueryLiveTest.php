@@ -198,6 +198,22 @@ it('reads the newest runs per check and region, fanned out to both projects, and
         ->and(array_unique(array_column($part, 'projectId')))->toBe([$this->projectB->id]);
 });
 
+it('reads a status page\'s trace: successful runs only, per check, from the project that owns it', function () {
+    $check = UptimeCheck::factory()->create(['project_id' => $this->projectA->id, 'url' => 'https://shop.example/health']);
+    UptimeCheck::factory()->create(['project_id' => $this->projectB->id, 'url' => 'https://shop.example/health']);
+
+    // Each up run took 100 ms plus its age, so 190 and 180 share a minute.
+    postLiveRuns('live-eu', $check->target_key, [[30, false, 503], [90, true, 200]]);
+    postLiveRuns('live-us', $check->target_key, [[80, true, 200]]);
+    waitForLiveRows('otel_metrics_gauge', 6);
+
+    $read = fn (array $projectByCheck): ?array => app(MetricQuery::class)->uptimeTrace($projectByCheck, 60, Carbon::instance($this->now->subHour()), Carbon::instance($this->now));
+    $minute = intdiv($this->now->getTimestamp() - 90, 60) * 60;
+
+    expect($read([$check->id => (string) $this->projectA->id]))->toBe([$check->id => [$minute => 185.0]])
+        ->and($read([$check->id => (string) $this->projectB->id]))->toBe([]);
+});
+
 it('lists an in-box agent\'s checks and never mistakes them for probe runs', function () {
     $now = $this->now->getTimestamp();
     $ns = fn (int $seconds): string => (string) ($seconds * 1_000_000_000);

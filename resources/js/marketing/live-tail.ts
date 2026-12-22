@@ -121,7 +121,9 @@ const start = (pane: HTMLElement, pool: Line[]): void => {
         count += 1;
 
         if (counter) {
-            counter.textContent = count.toLocaleString();
+            counter.textContent = count.toLocaleString(
+                document.documentElement.lang || undefined,
+            );
         }
 
         timer = window.setTimeout(

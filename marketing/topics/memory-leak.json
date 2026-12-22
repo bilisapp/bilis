@@ -1,0 +1,14 @@
+{
+  "kind": "creature",
+  "label": "Field guide to production",
+  "title": "The Memory Leak",
+  "line": "Grows after every deploy. Never shrinks. Eventually pops.",
+  "ask": "Chart memory for the worker since Monday.",
+  "plate": "pufferfish",
+  "formats": [
+    "social-post",
+    "link-preview",
+    "sticker",
+    "blog-cover"
+  ]
+}

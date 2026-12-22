@@ -1,0 +1,15 @@
+{
+  "kind": "feature",
+  "label": "Logs",
+  "title": "It was in the logs all along.",
+  "line": "Search every line your services wrote, and find the one that was hiding.",
+  "plate": "flounder",
+  "facts": [
+    "resources/docs/reference/log-search.md"
+  ],
+  "formats": [
+    "feature-card",
+    "link-preview",
+    "social-post"
+  ]
+}

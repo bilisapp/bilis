@@ -1,6 +1,8 @@
 <?php
 
 use App\Services\Tools\LogVolumeEstimate;
+use Tests\Support\JsonLd;
+use Tests\Support\VisibleFaq;
 
 use function Pest\Laravel\get;
 
@@ -9,9 +11,42 @@ it('renders the datadog comparison as a blade page with faq structured data', fu
 
     expect($page)
         ->not->toContain('data-page=')
-        ->toContain('"@type":"FAQPage"')
         ->toContain('<link rel="canonical" href="'.route('compare.datadog').'">')
         ->toContain('Honest limits');
+
+    expect(JsonLd::nodes($page))->toHaveKeys(['FAQPage', 'BreadcrumbList']);
+});
+
+it('opens with a verdict and states alerting and uptime as shipped', function () {
+    $page = html(get(route('compare.datadog'))->assertOk());
+
+    expect($page)
+        ->toContain('Choose Bilis if you want logs, traces, metrics and alerts')
+        ->toContain('Stay on Datadog if you need on-call schedules')
+        ->toContain('HTTP(S) checks every one or five minutes')
+        ->toContain('No on-call or escalation')
+        ->not->toContain('No alerting yet')
+        ->not->toContain('It is on the way');
+});
+
+it('takes retention from the plan limits', function () {
+    config(['legal.log_retention_days' => 45]);
+
+    get(route('compare.datadog'))->assertOk()->assertSee('45 days by default for logs, spans and metrics');
+});
+
+it('answers what datadog charges with the calculator figures and a date', function () {
+    $estimate = LogVolumeEstimate::fromInput(['eps' => 1000]);
+
+    get(route('compare.datadog'))
+        ->assertOk()
+        ->assertSee('$'.number_format($estimate->ingestPricePerGb, 2).' per GB ingested plus $'.number_format($estimate->indexPricePerMillion, 2))
+        ->assertSee('as checked on 21 December 2026')
+        ->assertSee('that is about $'.number_format($estimate->costPerMonth()).' a month');
+});
+
+it('publishes one visible FAQ that matches its structured data', function () {
+    VisibleFaq::assertMatches(get(route('compare.datadog'))->assertOk()->getContent(), 6);
 });
 
 it('quotes the same bill the calculator does', function () {

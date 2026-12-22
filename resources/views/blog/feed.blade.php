@@ -5,22 +5,20 @@
      slug comes from the filename and renaming a file is renaming the post —
      so there is nothing a `tag:` URI would buy that this does not.
 
-     `updated` is the publication date rather than the file's modification
-     time, so fixing a typo does not push the post back to the top of every
-     subscriber's reader. --}}
+     `updated` is the publication date, or the `updated:` a post declares —
+     never the file's modification time, so fixing a typo does not push the
+     post back to the top of every subscriber's reader. --}}
 <feed xmlns="http://www.w3.org/2005/Atom"
       xml:lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-    <title>{{ config('app.name', 'Bilis') }} blog</title>
-    <subtitle>Notes on building Bilis — log storage, ClickHouse, OTLP, and the decisions behind a deliberately narrow
-        product.
-    </subtitle>
-    <id>{{ route('blog.index') }}</id>
+    <title>{{ __('public/blog.title', ['name' => config('app.name', 'Bilis')]) }}</title>
+    <subtitle>{{ __('public/blog.description') }}</subtitle>
+    <id>{{ \App\Services\Seo\StructuredData::canonical(public_route('blog.index')) }}</id>
     <link rel="alternate"
           type="text/html"
-          href="{{ route('blog.index') }}" />
+          href="{{ \App\Services\Seo\StructuredData::canonical(public_route('blog.index')) }}" />
     <link rel="self"
           type="application/atom+xml"
-          href="{{ route('blog.feed') }}" />
+          href="{{ \App\Services\Seo\StructuredData::canonical(public_route('blog.feed')) }}" />
     <updated>{{ $updated->toAtomString() }}</updated>
     <author>
         <name>{{ config('app.name', 'Bilis') }}</name>
@@ -28,12 +26,12 @@
     @foreach ($posts as $post)
         <entry>
             <title>{{ $post->title }}</title>
-            <id>{{ $post->url() }}</id>
+            <id>{{ \App\Services\Seo\StructuredData::canonical($post->url()) }}</id>
             <link rel="alternate"
                   type="text/html"
-                  href="{{ $post->url() }}" />
+                  href="{{ \App\Services\Seo\StructuredData::canonical($post->url()) }}" />
             <published>{{ $post->date->toAtomString() }}</published>
-            <updated>{{ $post->date->toAtomString() }}</updated>
+            <updated>{{ $post->lastChanged()->toAtomString() }}</updated>
             <author>
                 <name>{{ $post->author ?? config('app.name', 'Bilis') }}</name>
             </author>

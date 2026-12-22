@@ -36,6 +36,14 @@ docker run -d --name bilis-probe --restart unless-stopped \
 The image is built for amd64 and arm64 by `.github/workflows/probe-image.yml`: `latest` and `sha-<commit>` from
 `main`, and `1.2.3` and `1.2` from a `probe-v1.2.3` git tag. To build it yourself: `docker build -t bilis-probe .`
 
+**cloud-init (a new Ubuntu server)**
+
+Mint a token with `php artisan uptime:probe-token eu-1 eu-west` on Bilis and add the entry it prints to
+`BILIS_UPTIME_PROBES`. Then set `BILIS_URL` and `BILIS_PROBE_TOKEN` in a copy of
+[`deploy/cloud-init.yaml`](deploy/cloud-init.yaml) and paste it as the server's user data. It runs the Docker image
+under systemd, closes every inbound port but SSH, and `cloud-init status --wait --long` reports an error if the probe
+did not reach Bilis. One token per server. `systemctl restart bilis-probe` updates it.
+
 **systemd**
 
 ```sh

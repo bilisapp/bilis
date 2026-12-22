@@ -8,6 +8,7 @@ use App\Models\ContactMessage;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Tests\Support\VisibleFaq;
 
 use function Pest\Laravel\get;
 use function Pest\Laravel\post;
@@ -172,3 +173,7 @@ it('renders the notification for every kind of sender', function (bool $signedIn
     'signed in, no team' => [true, false, 'Signed in as {email}.'],
     'signed in with a team' => [true, true, 'Signed in as {email}, looking at the'],
 ]);
+
+it('publishes one visible FAQ that matches its structured data', function () {
+    VisibleFaq::assertMatches(get(route('contact.show'))->assertOk()->getContent(), 4);
+});

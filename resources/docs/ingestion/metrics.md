@@ -2,11 +2,10 @@
 title: Metrics
 description: Sending OTLP metrics over HTTP, per-SDK setup, temporality, one Collector pipeline, and what the explorer draws for each metric type.
 order: 3
+answer: Send OpenTelemetry metrics to Bilis at POST /api/v1/metrics, using OTLP over HTTP in JSON or protobuf with a project API key. Gauges, sums, histograms, exponential histograms and summaries are all accepted, with cumulative or delta temporality. The explorer charts counters as rates and histograms as p50, p95 and p99. Points are kept for 30 days.
 ---
 
-Bilis accepts OpenTelemetry metrics at one endpoint, in the same two encodings
-the logs and traces endpoints take, with the same API key and the same
-never-blame-the-client contract.
+The contract is the one the logs and traces endpoints follow.
 
 | Endpoint               | Payload                                                  | Success |
 | ---------------------- | -------------------------------------------------------- | ------- |
@@ -188,7 +187,8 @@ by default — that is fine too. `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERE
 Cumulative counters restart at zero when a process restarts. The explorer
 treats a value lower than the one before, or a changed start time, as a reset
 and counts the new value as the increase, so a deploy does not show up as a
-negative spike.
+negative spike. The glossary has more on
+[metric temporality](/glossary/metric-temporality).
 
 ## Collector configuration
 
@@ -321,6 +321,10 @@ picker lists what has reported in the last 24 hours.
 | Histogram, exponential       | p50, p95 and p99, after rescaling the buckets to line up  |
 | Summary                      | The quantiles the client stored — marked approximate      |
 
+To see how a percentile is read from raw values or from buckets, try the
+[percentile calculator](/tools/percentile-calculator), or read about
+[percentile latency](/glossary/percentile-latency) in the glossary.
+
 Summaries are marked approximate because their quantiles were computed by each
 client over its own observations and cannot be merged exactly; where you have
 the choice, send a histogram.
@@ -366,14 +370,24 @@ fully accepted export answers `{}`; a partial one looks like this, still `200`:
 }
 ```
 
-On the reading side, one chart reads at most **500 series** before grouping and
-draws at most **10 groups**, ranked by volume; the chart says how many it left
-out rather than dropping them silently. A series is one combination of service
-and attribute values, and the sender decides how many there are.
+On the reading side:
+
+| Limit                        | Value                                    |
+| ---------------------------- | ---------------------------------------- |
+| Series read per chart        | 500, before grouping                     |
+| Groups drawn per chart       | 10, ranked by volume                     |
+| Attribute filters per chart  | 5                                        |
+| Window of one chart          | 30 days                                  |
+| Metrics listed in the picker | those that reported in the last 24 hours |
+| Retention                    | 30 days                                  |
+
+A chart says how many groups it left out rather than dropping them silently. A
+series is one combination of service and attribute values, and the sender decides
+how many there are.
 
 ## Sizing
 
-A metric's cost is its cardinality times its export rate, not its traffic: a
+A metric's cost is its [cardinality](/glossary/metric-cardinality) times its export rate, not its traffic: a
 counter bumped a million times a minute still exports one point per series per
 interval. At the default 60-second interval, 1,000 series make 1,440 points a
 day each — about 43 million points over the 30-day retention. Histograms cost

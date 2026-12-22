@@ -1,0 +1,16 @@
+{
+  "kind": "feature",
+  "label": "Metrics",
+  "title": "See it growing before it matters.",
+  "line": "Chart what your app and servers measure, and keep the charts you use.",
+  "plate": "seahorses",
+  "facts": [
+    "resources/docs/ingestion/metrics.md",
+    "resources/docs/reference/dashboards.md"
+  ],
+  "formats": [
+    "feature-card",
+    "link-preview",
+    "social-post"
+  ]
+}

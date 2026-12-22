@@ -4,11 +4,16 @@
      ground and the `theme-color` metas against `--background`, the social
      card, the appearance script — are exactly the parts that silently drift
      when each layout carries its own copy. The slot takes whatever one
-     surface needs on top. --}}
+     surface needs on top.
+
+     `publishedAt` and `modifiedAt` (a date object or an ISO 8601 string) are
+     for pages with a real date: either one makes the social card an article. --}}
 @props([
     'title',
     'description',
     'robots' => null,
+    'publishedAt' => null,
+    'modifiedAt' => null,
 ])
 
 @php
@@ -18,6 +23,31 @@
      * variants all name the page they are a copy of.
      */
     $canonical = rtrim(config('app.url'), '/').(request()->path() === '/' ? '' : '/'.request()->path());
+
+    /*
+     * The page's other languages, on the configured origin too. The set is the
+     * same on each of them and names the page itself, which is what makes a
+     * search engine believe it.
+     */
+    $pages = app(\App\Services\Localization\PublicPages::class);
+    $current = $pages->current();
+    $alternates = $current === null ? [] : array_map(
+        \App\Services\Seo\StructuredData::canonical(...),
+        $pages->alternates($current['page'], $current['params']),
+    );
+    $alternateLocales = $alternates === [] ? [] : array_map(
+        fn (string $locale): string => (string) config("locales.supported.{$locale}.og"),
+        array_diff($pages->locales($current['page'], $current['params']), [app()->getLocale()]),
+    );
+
+    /*
+     * IBM Plex Mono is a per-account choice inside the app. The styleguide is
+     * the one public page that honours it; everywhere else its three files
+     * would be preloaded and never drawn.
+     */
+    $fonts = request()->routeIs('styleguide') && ($font ?? null) === 'ibm-plex-mono'
+        ? null
+        : ['geist', 'geist-mono'];
 @endphp
 
 <meta charset="utf-8">
@@ -29,6 +59,11 @@
       content="{{ $description }}">
 <link rel="canonical"
       href="{{ $canonical }}">
+@foreach ($alternates as $language => $href)
+    <link rel="alternate"
+          hreflang="{{ $language }}"
+          href="{{ $href }}">
+@endforeach
 @if ($robots)
     <meta name="robots"
           content="{{ $robots }}">
@@ -36,7 +71,12 @@
 
 <x-social-meta :title="$title"
                :description="$description"
-               :url="$canonical" />
+               :url="$canonical"
+               :published-at="$publishedAt"
+               :modified-at="$modifiedAt"
+               :alternate-locales="$alternateLocales" />
+
+<x-public.json-ld :nodes="\App\Services\Seo\StructuredData::site()" />
 
 {{-- Public pages follow the operating system only; the appearance toggle lives in the app. --}}
 <script nonce="{{ $cspNonce ?? '' }}">
@@ -77,7 +117,7 @@
 
 {{ $slot }}
 
-@fonts
+@fonts($fonts)
 
 @if (config('bilis.analytics.script_url'))
     <script defer

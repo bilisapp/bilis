@@ -150,55 +150,55 @@ final readonly class CrawlerView
         $h1s = count(array_filter($this->headings, fn (array $heading): bool => $heading['level'] === 1));
 
         if ($this->page->status >= 400) {
-            $findings[] = ['level' => 'error', 'text' => "The server answered {$this->page->status}. A crawler treats the page as missing, whatever is in the body."];
+            $findings[] = ['level' => 'error', 'text' => ToolText::line('crawler-view.findings.status', ['status' => $this->page->status])];
         }
 
         if ($this->isNoindex()) {
-            $findings[] = ['level' => 'error', 'text' => 'The page asks not to be indexed (noindex in the robots meta tag or the X-Robots-Tag header).'];
+            $findings[] = ['level' => 'error', 'text' => ToolText::line('crawler-view.findings.noindex')];
         }
 
         if ($this->verdict() === 'client') {
-            $findings[] = ['level' => 'error', 'text' => 'Almost no text arrives without JavaScript. Google may render it later; most AI crawlers and link previews never will.'];
+            $findings[] = ['level' => 'error', 'text' => ToolText::line('crawler-view.findings.client')];
         }
 
         if ($this->title === '') {
-            $findings[] = ['level' => 'error', 'text' => 'There is no <title> in the HTML.'];
+            $findings[] = ['level' => 'error', 'text' => ToolText::line('crawler-view.findings.no_title')];
         } elseif (mb_strlen($this->title) > 65) {
-            $findings[] = ['level' => 'warn', 'text' => 'The title is '.mb_strlen($this->title).' characters; around 60 is what a result shows before cutting it.'];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::line('crawler-view.findings.long_title', ['count' => mb_strlen($this->title)])];
         }
 
         if ($this->description === '') {
-            $findings[] = ['level' => 'warn', 'text' => 'There is no meta description, so a search engine picks a snippet itself.'];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::line('crawler-view.findings.no_description')];
         }
 
         if ($h1s === 0) {
-            $findings[] = ['level' => 'warn', 'text' => 'No <h1> in the HTML.'];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::line('crawler-view.findings.no_h1')];
         } elseif ($h1s > 1) {
-            $findings[] = ['level' => 'warn', 'text' => "{$h1s} <h1> elements; one says more clearly what the page is about."];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::line('crawler-view.findings.many_h1', ['count' => $h1s])];
         }
 
         if ($this->canonical === '') {
-            $findings[] = ['level' => 'warn', 'text' => 'No canonical link, so every query-string variant of this URL competes with the others.'];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::line('crawler-view.findings.no_canonical')];
         }
 
         if ($this->lang === '') {
-            $findings[] = ['level' => 'warn', 'text' => 'The <html> element has no lang attribute.'];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::line('crawler-view.findings.no_lang')];
         }
 
         if ($this->links['uncrawlable'] > 0) {
-            $findings[] = ['level' => 'warn', 'text' => "{$this->links['uncrawlable']} links have no real href (empty, # or javascript:), so a crawler cannot follow them."];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::choice('crawler-view.findings.uncrawlable_links', $this->links['uncrawlable'])];
         }
 
         if ($this->images['missingAlt'] > 0) {
-            $findings[] = ['level' => 'warn', 'text' => "{$this->images['missingAlt']} of {$this->images['total']} images have no alt attribute."];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::choice('crawler-view.findings.missing_alt', $this->images['total'], ['missing' => $this->images['missingAlt'], 'total' => $this->images['total']])];
         }
 
         if ($this->ogTitle === '' && $this->ogImage === '') {
-            $findings[] = ['level' => 'warn', 'text' => 'No Open Graph tags, so a shared link previews without a card.'];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::line('crawler-view.findings.no_open_graph')];
         }
 
         if ($this->page->truncated) {
-            $findings[] = ['level' => 'warn', 'text' => 'The page is over '.number_format(PageFetcher::MAX_BYTES / 1_000_000).' MB of HTML; only the first part was read.'];
+            $findings[] = ['level' => 'warn', 'text' => ToolText::line('crawler-view.findings.truncated', ['size' => ToolText::number(PageFetcher::MAX_BYTES / 1_000_000)])];
         }
 
         return $findings;

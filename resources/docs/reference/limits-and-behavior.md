@@ -2,9 +2,17 @@
 title: Limits and behavior
 description: What an acknowledgement means, how long logs, spans and metrics live, how to change that, how much disk they need, and the knobs a self-hosted install has.
 order: 1
+answer: Bilis confirms a batch only after ClickHouse has written it, and answers 503 so the client can retry when it cannot. Logs, spans and metric points are kept for 30 days by default and trace summaries for 90. Bilis runs on a single node, without replication or built-in backups, so back up the ClickHouse volume yourself.
+faq:
+  - q: How long does Bilis keep logs, traces and metrics?
+    a: By default, log lines, spans and metric data points are kept for 30 days, and trace summaries for 90 days. If you host Bilis yourself you can change each period with an ALTER TABLE statement in ClickHouse. Retention applies to a whole table, not to one project.
+  - q: How much disk space do logs need in ClickHouse?
+    a: Plan for roughly 80 to 120 bytes per log line after compression in Bilis's table. At 100 lines per second that is about 26 GB for 30 days. Your own lines may be longer or repeat less, so measure your real rate before sizing a disk.
+  - q: Does Bilis replicate or back up data?
+    a: No. Bilis stores telemetry on one ClickHouse node, with no replication and no built-in backup. An accepted batch has been written, but a failed disk would still lose it. Back up the ClickHouse volume to separate storage if you need to survive that.
+  - q: What happens when I go over the Bilis Free plan limits?
+    a: Nothing is dropped or blocked for being over the project, member, event, metric or alert-rule allowances: the dashboard shows it and warns you. The one enforced limit is requests per minute, which answers a retryable 429. Self-hosted Bilis has no plan at all.
 ---
-
-The honest list of what Bilis promises and what it does not.
 
 ## An acknowledgement means written
 
@@ -40,6 +48,18 @@ A self-hosted install that would rather trade this for raw throughput can set
 insert buffer, and a crash before the flush loses it.
 
 ## Retention
+
+| Data                                             | Kept for                       |
+| ------------------------------------------------ | ------------------------------ |
+| Log lines, including exceptions                  | 30 days                        |
+| Spans                                            | 30 days                        |
+| Trace summaries (the trace list)                 | 90 days                        |
+| Metric data points, including uptime results     | 30 days                        |
+| Issue totals: first seen, last seen, event count | no expiry; the events have one |
+| Alert history                                    | 90 days                        |
+
+The terms are explained under [log retention](/glossary/log-retention) in the
+glossary.
 
 Logs are dropped after **30 days** by default, by a table TTL on the event
 timestamp. Expiry is a partition drop rather than a rewrite
@@ -92,7 +112,8 @@ numbers. If spans are the problem, in order of what to try first: sample at the
 Collector, shorten the span TTL, or drop span events.
 
 Volume is the variable you actually control, so measure your own rate rather
-than trusting a tier label.
+than trusting a tier label. The [log cost calculator](/tools/log-cost-calculator)
+turns that rate into gigabytes.
 
 ### Changing retention
 

@@ -12,6 +12,17 @@ OpenTelemetry.
 - **`log/slog` → `/api/v1/ingest`.** No dependencies at all, about a hundred
   lines, works with whatever logging you already do.
 
+|                              | `otlploghttp`         | `slog` handler        | Collector in front                |
+| ---------------------------- | --------------------- | --------------------- | --------------------------------- |
+| Endpoint                     | `/api/v1/logs`        | `/api/v1/ingest`      | `/api/v1/logs`                    |
+| Encoding                     | OTLP protobuf         | plain JSON            | OTLP protobuf by default, or JSON |
+| Dependencies in your service | the OpenTelemetry SDK | none                  | whatever you log with today       |
+| Queue survives a restart     | no, batches in memory | no, batches in memory | yes, with `file_storage`          |
+| Extra process to run         | no                    | no                    | yes                               |
+
+The third column is an addition to either route, not a replacement; it is
+covered [below](#3-with-a-collector-in-front).
+
 ## 1. OpenTelemetry: otlploghttp
 
 The Go OTLP exporters are protobuf-only — there is no `WithProtocol`, and

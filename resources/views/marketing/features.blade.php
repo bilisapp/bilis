@@ -1,8 +1,47 @@
+@php
+    use App\Services\Seo\StructuredData;
+
+    /** @var array<string, int> $free */
+    $days = number_format($free['retentionDays']);
+    $summaryDays = number_format((int) config('legal.trace_summary_retention_days'));
+    $requests = number_format($free['requestsPerMinute']);
+    $anonymousRequests = number_format((int) config('security.ingest_rate_limit_unauthenticated'));
+
+    $faq = [
+        [
+            'q' => 'Can Bilis alert me when something breaks?',
+            'a' => 'Yes. Bilis evaluates threshold rules over logs, traces and metrics as often as every minute, and sends the result by email, Slack or a signed webhook. New and regressed issues can notify you without a rule. Bilis does not do on-call schedules, escalation or anomaly detection, so pair it with an on-call tool if you need those.',
+        ],
+        [
+            'q' => 'Does Bilis support OTLP over gRPC?',
+            'a' => 'No. Bilis accepts OTLP over HTTP only, as JSON or protobuf, for logs, traces and metrics. If your exporter only speaks gRPC, which usually means port 4317, send to an OpenTelemetry Collector and let the Collector export to Bilis with its otlphttp exporter.',
+        ],
+        [
+            'q' => 'Does Bilis back up or replicate my data?',
+            'a' => 'No. Bilis stores telemetry on a single ClickHouse node with no replication, and self-hosted Bilis does not make backups for you. A successful response means the batch was written, not that it was copied elsewhere. If you self-host, back the data up to object storage from the first day.',
+        ],
+        [
+            'q' => 'How long does Bilis keep logs, traces and metrics?',
+            'a' => "Bilis keeps logs, spans and metric data points for {$days} days by default, then deletes them automatically. Trace summaries, the rows behind the trace list, stay for {$summaryDays} days. Retention applies to a whole table rather than to one project, and on a self-hosted install you can change it with a ClickHouse ALTER statement.",
+        ],
+        [
+            'q' => 'Can I use Bilis with my existing Sentry SDK?',
+            'a' => 'Yes. Point the Sentry SDK\'s DSN at your Bilis project and its exceptions arrive as error logs. Bilis groups them into issues with a stack trace, breadcrumbs, an event count and a resolve button, and marks an issue as regressed when it comes back after being resolved.',
+        ],
+        [
+            'q' => 'Can Bilis monitor whether my website is up?',
+            'a' => 'Yes. Bilis checks an HTTP or HTTPS address every one or five minutes, can assert on the response, and warns before a TLS certificate expires. A failure that repeats opens an incident and notifies your channels. You can publish checks on a public status page. There are no browser tests and no checks for protocols other than HTTP.',
+        ],
+    ];
+@endphp
+
 <x-layouts.marketing
     title="Features"
-    description="What Bilis does today: OpenTelemetry ingest for logs, traces and metrics, storage in open formats, viewers built for answers, and the honest limits."
+    description="What Bilis does today: OpenTelemetry logs, traces and metrics, issues, alerts, uptime checks, an MCP server for coding agents, and the honest limits."
     current="features"
 >
+    <x-public.json-ld :nodes="[StructuredData::software(__('public/home.faq.entries.what.a'))]" />
+
     {{-- The page a sceptical engineer reads after the landing page.
 
          No shader band here: the hero's job on the landing page is to make a
@@ -21,8 +60,7 @@
             Bilis keeps every log line, span and metric your systems produce on hardware you own,
             and gets you to the one that explains what went wrong. Nothing about it asks you to
             trust a format, a vendor, or a landing page: everything below is in the product today,
-            the limits are stated plainly, and the direction — alerting, and AI that helps you act
-            on what the signals show — is named rather than implied.
+            and the limits are stated plainly.
         </p>
 
         {{-- A contents strip. The page is long on purpose; the reader should
@@ -33,11 +71,13 @@
                 '01' => ['label' => 'Ingest', 'href' => '#ingest'],
                 '02' => ['label' => 'Storage', 'href' => '#storage'],
                 '03' => ['label' => 'The viewer', 'href' => '#viewer'],
-                '04' => ['label' => 'Dashboard', 'href' => '#dashboard'],
-                '05' => ['label' => 'Projects and keys', 'href' => '#projects'],
-                '06' => ['label' => 'Running it', 'href' => '#running'],
-                '07' => ['label' => 'Honest limits', 'href' => '#limits'],
-                '08' => ['label' => 'Where it goes', 'href' => '#scope'],
+                '04' => ['label' => 'Issues and alerts', 'href' => '#act'],
+                '05' => ['label' => 'Dashboards', 'href' => '#dashboard'],
+                '06' => ['label' => 'Projects and keys', 'href' => '#projects'],
+                '07' => ['label' => 'Running it', 'href' => '#running'],
+                '08' => ['label' => 'Honest limits', 'href' => '#limits'],
+                '09' => ['label' => 'Out on purpose', 'href' => '#scope'],
+                '10' => ['label' => 'Questions', 'href' => '#questions'],
             ] as $number => $entry)
                 <a href="{{ $entry['href'] }}"
                    class="flex items-center gap-2 transition-colors hover:text-foreground">
@@ -86,8 +126,8 @@
                         of them; only the message is required. And if your application already reports
                         exceptions through a Sentry SDK, point its DSN here instead and those exceptions
                         land as <code class="font-mono text-xs">ERROR</code>
-                        records beside the logs that explain them. That is ingestion, not error tracking:
-                        no issue list, no grouping, no resolve button.
+                        records beside the logs that explain them, grouped into issues you can
+                        resolve.
                     </p>
                 </div>
 
@@ -159,7 +199,7 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
                 <ul class="divide-y divide-border border-t border-border">
                     @foreach ([
                         'Compressed bodies just work — gzip and deflate are inflated for you, up to 32 MB',
-                        'Throttled per key: 1,200 requests a minute, 60 without a key — both configurable',
+                        "Throttled per key: {$requests} requests a minute, {$anonymousRequests} without a key — both configurable",
                         'Retries are safe: an identical re-sent batch is deduplicated, never double-stored',
                     ] as $item)
                         <li class="flex items-baseline gap-3 py-2.5 text-sm">
@@ -227,7 +267,7 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
                             'A ProjectId column, written only from the authenticated key',
                             'ORDER BY (ProjectId, Timestamp, ServiceName)',
                             'PARTITION BY day, so expiry is a partition drop rather than a rewrite',
-                            'A 30-day TTL by default — 90 for trace summaries — and the indexes search runs on',
+                            "A {$days}-day TTL by default — {$summaryDays} for trace summaries — and the indexes search runs on",
                         ] as $item)
                             <li class="flex items-baseline gap-3 py-2.5 text-sm">
                                 <span class="font-mono text-severity-debug"
@@ -288,7 +328,8 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
                 </div>
 
                 <div>
-                    <h3 class="text-base font-semibold tracking-tight">Every trace, drawn as a waterfall</h3>
+                    <h3 id="traces"
+                        class="scroll-mt-20 text-base font-semibold tracking-tight">Every trace, drawn as a waterfall</h3>
                     <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
                         Spans in order, durations to scale, the failing span marked — you see where the
                         request spent its time instead of guessing. Behind it, the trace list shows each
@@ -339,40 +380,80 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
             <div class="mt-10 overflow-hidden rounded-xl border border-border bg-background">
                 <picture>
                     <source media="(prefers-color-scheme: dark)"
-                            srcset="/screenshot-trace-dark.png">
-                    <img src="/screenshot-trace-light.png"
+                            srcset="/screenshot-trace-dark.webp">
+                    <img src="/screenshot-trace-light.webp"
                          alt="A trace waterfall in Bilis: a deploy request across three services, each span's duration drawn to scale, with a detail panel listing the selected span's attributes."
                          width="1440"
                          height="900"
-                         loading="lazy">
+                         loading="lazy"
+                         decoding="async">
                 </picture>
             </div>
 
             <div class="mt-6 overflow-hidden rounded-xl border border-border bg-background">
                 <picture>
                     <source media="(prefers-color-scheme: dark)"
-                            srcset="/screenshot-logs-dark.png">
-                    <img src="/screenshot-logs-light.png"
+                            srcset="/screenshot-logs-dark.webp">
+                    <img src="/screenshot-logs-light.webp"
                          alt="The Bilis log viewer: severity-coloured log lines under a volume histogram, with full-text search, scope, time-window and severity filters above the stream."
                          width="1440"
                          height="900"
-                         loading="lazy">
+                         loading="lazy"
+                         decoding="async">
                 </picture>
             </div>
         </div>
     </section>
 
-    {{-- 04 — Dashboard --}}
-    <section id="dashboard"
+    {{-- 04 — What it does with what it found --}}
+    <section id="act"
              class="scroll-mt-20">
         <div class="mx-auto max-w-content px-6 py-16 sm:py-20">
-            @include('marketing.partials.section-label', ['number' => '04', 'label' => 'Dashboard'])
+            @include('marketing.partials.section-label', ['number' => '04', 'label' => 'Issues and alerts'])
+
+            <h2 class="mt-4 text-xl font-semibold tracking-tight">It tells you, so you do not have to be looking</h2>
+            <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                A viewer only helps once somebody opens it. These are the parts that reach you, or your agent, first.
+            </p>
+
+            <ul class="mt-8 divide-y divide-border border-t border-b border-border">
+                @foreach ([
+                    'Issues' => 'Repeated exceptions become one issue with its stack trace, breadcrumbs, tags and event count. Resolve it, ignore it, or see it marked as regressed when it comes back.',
+                    'Alerts' => 'Threshold rules over logs, traces and metrics, sent to email, Slack or a signed webhook. Recommended rules, such as error spikes, slow services and full disks, are set up for the data you send, and yours to tune or turn off.',
+                    'Uptime checks' => 'An HTTP(S) request every one or five minutes, with assertions on the response and a warning before the certificate expires. Repeated failures open an incident that links to the project\'s logs. A public status page can show the checks you choose. Self-hosted, you run the probe.',
+                    'Autofix' => 'Opt in per repository, and an agent takes an error, its stack and the failing trace, writes a fix and opens a pull request for you to review.',
+                    'MCP server' => 'Eleven read-only tools that let Claude Code, Cursor and other clients search logs, open traces, chart metrics and list what is firing.',
+                ] as $title => $body)
+                    <li id="{{ ['Uptime checks' => 'uptime', 'MCP server' => 'mcp'][$title] ?? strtolower($title) }}"
+                        class="scroll-mt-20 grid gap-1 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6">
+                        <span class="text-sm font-medium">{{ $title }}</span>
+                        <span class="text-sm leading-relaxed text-muted-foreground">{{ $body }}</span>
+                    </li>
+                @endforeach
+            </ul>
+
+            <p class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+                <a href="{{ route('docs.show', ['section' => 'reference', 'page' => 'alerting']) }}"
+                   class="underline underline-offset-2 hover:text-foreground">How alert rules work &rarr;</a>
+                <a href="{{ route('docs.show', ['section' => 'reference', 'page' => 'uptime']) }}"
+                   class="underline underline-offset-2 hover:text-foreground">How a check is judged &rarr;</a>
+                <a href="{{ route('features.mcp') }}"
+                   class="underline underline-offset-2 hover:text-foreground">The MCP server &rarr;</a>
+            </p>
+        </div>
+    </section>
+
+    {{-- 05 — Dashboards --}}
+    <section id="dashboard"
+             class="scroll-mt-20 border-y border-border bg-card">
+        <div class="mx-auto max-w-content px-6 py-16 sm:py-20">
+            @include('marketing.partials.section-label', ['number' => '05', 'label' => 'Dashboards'])
 
             <h2 class="mt-4 text-xl font-semibold tracking-tight">Open the app, know how things are</h2>
             <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                One dashboard, the same for everyone, answering the questions you would have built the first
-                one to answer. Nothing to configure and no widget sprawl — the viewer is where the actual
-                work happens.
+                Every team starts with a built-in overview that needs no setup and answers the first
+                questions you would have built a dashboard for. Beside it, save any metric chart to
+                dashboards of your own. Those hold metric charts only, not logs or traces.
             </p>
 
             <ul class="mt-8 divide-y divide-border border-t border-b border-border">
@@ -406,23 +487,23 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
         </div>
     </section>
 
-    {{-- 05 — Projects, teams and keys --}}
+    {{-- 06 — Projects, teams and keys --}}
     <section id="projects"
-             class="scroll-mt-20 border-y border-border bg-card">
+             class="scroll-mt-20">
         <div class="mx-auto max-w-content px-6 py-16 sm:py-20">
-            @include('marketing.partials.section-label', ['number' => '05', 'label' => 'Projects and keys'])
+            @include('marketing.partials.section-label', ['number' => '06', 'label' => 'Projects and keys'])
 
             <h2 class="mt-4 text-xl font-semibold tracking-tight">A leaked key is a small problem, not a
                 breach</h2>
             <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
                 Projects belong to a team, and everything you look at in the app is scoped to the team you
                 are in. Each project issues its own API keys, and a key authorises exactly one thing:
-                writing logs into its own project. It comes in two halves — issued together, revoked
+                writing telemetry into its own project. It comes in two halves — issued together, revoked
                 together, sharing one rate limit.
             </p>
 
             <div class="mt-8 grid gap-x-12 gap-y-8 sm:grid-cols-2">
-                <div class="rounded-xl border border-border bg-background p-5">
+                <div class="rounded-xl border border-border bg-card p-5">
                     <p class="font-mono text-[11px] tracking-[0.18em] text-muted-foreground uppercase">Secret half</p>
                     <p class="mt-2 font-mono text-sm">bilis_&hellip;</p>
                     <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
@@ -431,7 +512,7 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
                     </p>
                 </div>
 
-                <div class="rounded-xl border border-border bg-background p-5">
+                <div class="rounded-xl border border-border bg-card p-5">
                     <p class="font-mono text-[11px] tracking-[0.18em] text-muted-foreground uppercase">Public half</p>
                     <p class="mt-2 font-mono text-sm">bilis_pk_&hellip;</p>
                     <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
@@ -456,11 +537,11 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
         </div>
     </section>
 
-    {{-- 06 — Running it --}}
+    {{-- 07 — Running it --}}
     <section id="running"
-             class="scroll-mt-20">
+             class="scroll-mt-20 border-y border-border bg-card">
         <div class="mx-auto max-w-content px-6 py-16 sm:py-20">
-            @include('marketing.partials.section-label', ['number' => '06', 'label' => 'Running it'])
+            @include('marketing.partials.section-label', ['number' => '07', 'label' => 'Running it'])
 
             <h2 class="mt-4 text-xl font-semibold tracking-tight">You can run the whole thing yourself</h2>
             <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
@@ -474,7 +555,7 @@ curl -X POST https://bilis.example.com/api/v1/ingest \
                 yourself stays first-class and free, and has no plan at all.
             </p>
 
-            <div class="mt-8 overflow-hidden rounded-xl border border-border bg-card">
+            <div class="mt-8 overflow-hidden rounded-xl border border-border bg-background">
                 <div class="flex items-center justify-between gap-4 border-b border-border px-4 py-2">
                     <span class="font-mono text-[11px] tracking-[0.14em] text-muted-foreground uppercase">The entire configuration</span>
 
@@ -544,11 +625,11 @@ php artisan clickhouse:migrate</pre>
         </div>
     </section>
 
-    {{-- 07 — Honest limits --}}
+    {{-- 08 — Honest limits --}}
     <section id="limits"
-             class="scroll-mt-20 border-y border-border bg-card">
+             class="scroll-mt-20">
         <div class="mx-auto max-w-content px-6 py-16 sm:py-20">
-            @include('marketing.partials.section-label', ['number' => '07', 'label' => 'Honest limits'])
+            @include('marketing.partials.section-label', ['number' => '08', 'label' => 'Honest limits'])
 
             <h2 class="mt-4 text-xl font-semibold tracking-tight">The parts a demo would leave out</h2>
             <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
@@ -559,7 +640,7 @@ php artisan clickhouse:migrate</pre>
             <ul class="mt-8 divide-y divide-border border-t border-b border-border">
                 @foreach ([
                     'Written is not backed up' => 'A 200 or 202 is only sent once the batch is in the table, and a failed write is a 503 your exporter retries. What that cannot cover is the machine: one node, no replication, and the last few seconds of writes live in the page cache before the disk has them. A power cut can take those, and a lost disk takes everything. Back up the volume.',
-                    'Retention is one table-wide TTL' => 'Thirty days by default, dropped a whole partition at a time. Spans and metric data points get the same 30; trace summaries — the rows behind the trace list — keep 90, so a trace outlives its own waterfall. It is a property of the ClickHouse tables, not a per-project setting.',
+                    'Retention is one table-wide TTL' => "{$days} days by default, dropped a whole partition at a time. Spans and metric data points get the same {$days}; trace summaries — the rows behind the trace list — keep {$summaryDays}, so a trace outlives its own waterfall. It is a property of the ClickHouse tables, not a per-project setting.",
                     'Search is token-based' => 'A plain word of three or more letters and digits matches whole tokens, case-insensitively, over the log body. A * matches part of a word and quotes match a phrase, both more slowly. There are no regular expressions.',
                     'One node, and no replication' => 'Plain MergeTree on a single box. Replication needs Keeper, and a replicated table with unreachable Keeper goes read-only — a failure mode without redundancy on one machine. Replication would not be a backup anyway; back the table up to object storage from day one.',
                     'Volume control belongs to the sender' => 'Bilis stores what arrives. There is no server-side sampling and no ingest-side downsampling, and none is planned — dropping data you deliberately sent is a surprising way to protect a disk you own. Filter and sample in the SDK or collector instead.',
@@ -580,67 +661,45 @@ php artisan clickhouse:migrate</pre>
         </div>
     </section>
 
-    {{-- 08 — Scope --}}
+    {{-- 09 — Scope --}}
     <section id="scope"
-             class="scroll-mt-20">
+             class="scroll-mt-20 border-y border-border bg-card">
         <div class="mx-auto max-w-content px-6 py-16 sm:py-20">
-            @include('marketing.partials.section-label', ['number' => '08', 'label' => 'Where it goes'])
+            @include('marketing.partials.section-label', ['number' => '09', 'label' => 'Out on purpose'])
 
-            <h2 class="mt-4 text-xl font-semibold tracking-tight">What is coming, and what stays out</h2>
+            <h2 class="mt-4 text-xl font-semibold tracking-tight">What Bilis does not do, and what to use instead</h2>
             <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                The omissions are named rather than left to be discovered. Some are where Bilis is heading —
-                the observability stack, with AI doing more of the reading. The rest stay out on purpose,
-                and for those there is a tool to use instead.
+                The omissions are named rather than left to be discovered. These are decisions about scope,
+                not a list of things on the way.
             </p>
 
-            <div class="mt-8 grid gap-x-12 gap-y-10 sm:grid-cols-2">
-                <div>
-                    <p class="font-mono text-[11px] tracking-[0.18em] text-muted-foreground uppercase">On the
-                        way</p>
-
-                    <ul class="mt-3 divide-y divide-border border-t border-border">
-                        @foreach ([
-                            ['Alerting', 'The stack should tell you when to look. Until it does, keep whatever already pages you.'],
-                            ['AI that reads your logs', 'The point of the roadmap: software that spots the error that matters, explains it, and helps you fix it — on your infrastructure, where your data already is.'],
-                            ['Logs and traces on dashboards', 'Metric charts can be saved to team dashboards today. For logs and traces, every filter combination is a link you can bookmark.'],
-                        ] as [$item, $instead])
-                            <li class="grid gap-1 py-4">
-                                <span class="flex items-baseline gap-3 text-sm font-medium">
-                                    <span class="font-mono text-severity-debug"
-                                          aria-hidden="true">&rarr;</span>
-                                    <span>{{ $item }}</span>
-                                </span>
-                                <span class="text-sm leading-relaxed text-muted-foreground">{{ $instead }}</span>
-                            </li>
-                        @endforeach
-                    </ul>
-                </div>
-
-                <div>
-                    <p class="font-mono text-[11px] tracking-[0.18em] text-muted-foreground uppercase">Out on
-                        purpose</p>
-
-                    <ul class="mt-3 divide-y divide-border border-t border-border">
-                        @foreach ([
-                            ['Error tracking', 'Sentry itself. The envelope endpoint accepts what its SDKs send, but there is no issue list, no grouping and no resolve button.'],
-                            ['OTLP over gRPC', 'A Collector, which already bridges that hop. PHP is a poor gRPC server and this will not change.'],
-                            ['eBPF collection, S3 tiering, replication', 'A larger platform. All three add operating surface a one-box deployment cannot pay for.'],
-                            ['Self-serve billing', 'A conversation. bilis.app has a Free plan with published limits and no card; a team that outgrows it writes to us and we size something. There is no checkout, and self-hosting stays first-class and free.'],
-                        ] as [$item, $instead])
-                            <li class="grid gap-1 py-4">
-                                <span class="flex items-baseline gap-3 text-sm text-muted-foreground">
-                                    <span class="font-mono"
-                                          aria-hidden="true">&minus;</span>
-                                    <span>{{ $item }}</span>
-                                </span>
-                                <span class="text-sm leading-relaxed text-muted-foreground">{{ $instead }}</span>
-                            </li>
-                        @endforeach
-                    </ul>
-                </div>
-            </div>
+            <ul class="mt-8 divide-y divide-border border-t border-b border-border">
+                @foreach ([
+                    'On-call and escalation' => 'An on-call tool, fed by an alert webhook. Bilis notifies your channels; it does not hold a rota, escalate or wait for an acknowledgement.',
+                    'Logs and traces on dashboards' => 'A bookmark. Dashboards hold metric charts, and every log or trace filter is already a link you can save and share.',
+                    'Browser tests' => 'A synthetic monitoring product. Uptime checks here are HTTP(S) requests with assertions.',
+                    'OTLP over gRPC' => 'A Collector, which already bridges that hop. PHP is a poor gRPC server and this will not change.',
+                    'eBPF collection, S3 tiering, replication' => 'A larger platform. All three add operating surface a one-box deployment cannot pay for.',
+                    'Self-serve billing' => 'A conversation. bilis.app has a Free plan with published limits and no card; a team that outgrows it writes to us and we size something. There is no checkout, and self-hosting stays first-class and free.',
+                ] as $item => $instead)
+                    <li class="grid gap-1 py-4 sm:grid-cols-[15rem_1fr] sm:gap-6">
+                        <span class="text-sm font-medium">{{ $item }}</span>
+                        <span class="text-sm leading-relaxed text-muted-foreground">{{ $instead }}</span>
+                    </li>
+                @endforeach
+            </ul>
         </div>
     </section>
+
+    {{-- 10 — Questions --}}
+    <div id="questions"
+         class="mx-auto max-w-content scroll-mt-20 px-6 py-16 sm:py-20">
+        @include('marketing.partials.section-label', ['number' => '10', 'label' => 'Questions'])
+
+        <x-public.faq :entries="$faq"
+                      heading="Questions about what Bilis does"
+                      class="mt-4" />
+    </div>
 
     {{-- Closing --}}
     <section class="border-t border-border bg-card">

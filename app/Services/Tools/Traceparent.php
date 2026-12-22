@@ -39,7 +39,7 @@ final class Traceparent
         $value = trim($value, " \t\"'");
 
         if ($value === '') {
-            return new self($input, null, null, null, null, ['Paste a traceparent value to decode it.']);
+            return new self($input, null, null, null, null, [ToolText::line('traceparent.errors.empty')]);
         }
 
         $lowered = strtolower($value);
@@ -53,23 +53,23 @@ final class Traceparent
         $errors = [];
 
         if ($value !== $lowered) {
-            $errors[] = 'The value contains uppercase hex. The spec allows lowercase only, so a strict receiver drops this header and starts a new trace.';
+            $errors[] = ToolText::line('traceparent.errors.uppercase');
         }
 
         if ($version === 'ff') {
-            $errors[] = 'Version ff is forbidden by the spec.';
+            $errors[] = ToolText::line('traceparent.errors.version_ff');
         }
 
         if ($version === '00' && $extra !== '') {
-            $errors[] = 'Version 00 has exactly four fields; this one has more after the flags.';
+            $errors[] = ToolText::line('traceparent.errors.extra_fields');
         }
 
         if (trim($traceId, '0') === '') {
-            $errors[] = 'The trace id is all zeroes, which the spec defines as invalid.';
+            $errors[] = ToolText::line('traceparent.errors.zero_trace_id');
         }
 
         if (trim($parentId, '0') === '') {
-            $errors[] = 'The parent id is all zeroes, which the spec defines as invalid.';
+            $errors[] = ToolText::line('traceparent.errors.zero_parent_id');
         }
 
         return new self($value, $version, $traceId, $parentId, $flags, $errors);
@@ -130,13 +130,13 @@ final class Traceparent
         $fields = explode('-', $value);
 
         if (count($fields) < 4) {
-            return 'A traceparent has four dash-separated fields — version, trace id, parent id, flags — and this has '.count($fields).'.';
+            return ToolText::line('traceparent.errors.too_few_fields', ['count' => count($fields)]);
         }
 
         $expectations = [
             ['version', 2],
-            ['trace id', 32],
-            ['parent id', 16],
+            ['trace_id', 32],
+            ['parent_id', 16],
             ['flags', 2],
         ];
 
@@ -144,15 +144,15 @@ final class Traceparent
             $field = $fields[$index];
 
             if (strlen($field) !== $length) {
-                return "The {$name} must be {$length} hex characters; it is ".strlen($field).'.';
+                return ToolText::line("traceparent.errors.length.{$name}", ['expected' => $length, 'actual' => strlen($field)]);
             }
 
             if (! ctype_xdigit($field)) {
-                return "The {$name} contains characters that are not hex.";
+                return ToolText::line("traceparent.errors.not_hex.{$name}");
             }
         }
 
-        return 'This does not parse as a traceparent header.';
+        return ToolText::line('traceparent.errors.unparsable');
     }
 
     /**

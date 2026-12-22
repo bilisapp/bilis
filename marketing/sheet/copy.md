@@ -1,0 +1,511 @@
+# The words in every frame
+
+Taken from Sheet on 22 December 2026, revision 60. A record of the exploration: the words in use now are in `../topics` and in the app.
+
+## L1, "Stop pasting logs"
+
+- Bilis
+- Agents
+- Features
+- Pricing
+- Docs
+- Source
+- Log in
+- Start free
+- **Stop pasting logs into your agent.**
+- Bilis lets Claude Code, Cursor and other agents read your production logs, traces and metrics themselves. Ask why checkout is failing and get the cause, the request and the line of code.
+- Start free
+- Connect your agent
+- Your agent
+- storefront-web
+- Checkout is failing. Why?
+- bilis error-summary
+- 8 card errors since 15:16, all in release 1.5.1
+- bilis get-trace
+- POST /v1/charges failed after 590 ms
+- Read checkout.js
+- chargeCard(), line 11
+- The bank is declining cards, and chargeCard() never handles a decline, so customers get an error page. I can catch it and show them the reason. Shall I?
+- What it read in Bilis
+- 842 ms
+- POST /checkout
+- 842ms
+- checkout.create
+- 772ms
+- SELECT carts
+- 62ms
+- payments.charge
+- 650ms
+- POST /v1/charges
+- 590ms
+- emit order.failed
+- 18ms
+- 15:16:42
+- ERROR
+- payments
+- PaymentDeclinedError Card ending 4242 was declined by the issuer
+- Illustrative session. The tools are real.
+- **Ask what you would have gone looking for.**
+- Your agent picks the right search. You get the answer next to the code it came from.
+- **“What broke since the deploy?”**
+- error-summary
+- last hour
+- PaymentDeclinedError
+- checkout.js:11
+- came back
+- 8
+- TypeError
+- cart.js:6
+- new
+- 7
+- RangeError
+- recommendations.js:24
+- new
+- 2
+- **“Which service got slow today?”**
+- service-latency
+- p95, slowest first
+- payments
+- 1.84 s
+- storefront-web
+- 410 ms
+- catalog
+- 38 ms
+- **“Is anything wrong right now?”**
+- list-alerts
+- now
+- Error rate above 5% in payments
+- Reads 12.4%, for 9 minutes
+- Firing
+- **It checks that the fix worked.**
+- Turn on Autofix for a repository. When an error keeps repeating, an agent takes the stack and the failing request, writes a fix and opens a pull request.
+- You review and merge. Then Bilis goes back to the logs and tells you, on the pull request, whether the error stopped.
+- Off until you turn it on. Uses your GitHub repository and your own model key.
+- Show customers why their card was declined
+- Opened by Autofix for PaymentDeclinedError, seen 8 times
+- checkout.js
+- const result = await charge(card, total);
+- + if (result.declined) {
+- + return showDecline(result.reason);
+- + }
+- You
+- merged this pull request
+- Tuesday 16:02
+- Bilis
+- Tuesday 19:00
+- The error stopped.
+- No PaymentDeclinedError in the logs since the merge, 3 hours ago.
+- **Your agent can look. It can’t touch.**
+- The connection is read-only at the server. There is no tool that writes, so there is nothing to talk it into.
+- Only the lines it asks for reach the model you use.
+- Can
+- Read logs, traces, metrics and alerts for your teams
+- Can
+- See which projects and services are sending data
+- Cannot
+- Change or delete anything you have stored
+- Cannot
+- See or create an API key
+- Cannot
+- Mute an alert, change a setting or start a fix
+- You
+- Approve each connection in your browser, with no key to copy
+- **Connected in two steps.**
+- **1. Send your data**
+- Point your OpenTelemetry exporter at Bilis. Sentry SDKs work too.
+- OTEL_EXPORTER_OTLP_ENDPOINT=https://bilis.app/api
+- OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer bilis_…"
+- **2. Connect your agent**
+- A browser opens, you sign in and approve. That’s the whole setup.
+- claude mcp add --transport http \
+- bilis https://bilis.app/mcp
+- Works with
+- Claude, ChatGPT, Gemini CLI, Cursor, GitHub Copilot, and other clients that support MCP over HTTP with OAuth.
+- **Run it on your own server for free, or let us host it.**
+- No bill per gigabyte.
+- On your own server, keeping more logs only costs disk.
+- Everything in one place.
+- Logs, traces, metrics, issues, alerts, uptime checks and status pages.
+- Easy to leave.
+- Standard OpenTelemetry in, standard tables underneath, and the source is public.
+- **Next time it breaks, just ask.**
+- The hosted Free plan needs no card. Self-hosting has no plan at all.
+- Start free
+- Read the source
+
+## L2 hero, "Watch the error stop"
+
+- Bilis
+- Agents
+- Features
+- Pricing
+- Docs
+- Source
+- Log in
+- Start free
+- **Merge the fix.Watch the error stop.**
+- Bilis finds the error in your logs, an agent opens the pull request, and Bilis checks production after you merge. Your own coding agent can read all of it too.
+- Start free
+- Connect your agent
+- 09:20
+- Error appears
+- Cards declined
+- 10:00
+- Fix proposed
+- Autofix opens a pull request
+- 11:00
+- You merge
+- Nothing ships without you
+- 13:00
+- Bilis confirms it
+- No declined-card errors in 2 hours
+- 09:00
+- PaymentDeclinedError
+- All checkout logs, illustrative
+- 14:00
+
+## L3, "You own the server" (built: `resources/views/marketing/home.blade.php`)
+
+- Bilis
+- Agents
+- Features
+- Learn
+- Docs
+- Pricing
+- Source
+- Log in
+- Start free
+- **Your agent reads the logs.You own the server.**
+- Bilis keeps your logs, traces, errors, alerts and uptime checks in one app. Claude Code or Cursor can ask it what broke. Run it yourself for free, or let us host it.
+- Run it yourself
+- Start free, hosted
+- Logs
+- Traces
+- Metrics
+- **One bad evening, start to finish.**
+- An example outage. The product behaves like this.
+- 20:12
+- **You hear about it.**
+- Two regions fail twice in a row, so you get one message. A single bad route wouldn’t have woken you.
+- Checkout is down
+- HTTP 503 from Frankfurt and Virginia
+- 20:14
+- **You ask.**
+- Your agent finds the errors, opens the failing request and reads your code. In Bilis it can look at everything and change nothing.
+- Checkout is down. Why?
+- bilis error-summary
+- TooManyConnections, 48 times since 20:11
+- bilis get-trace
+- Checkout waited 30 seconds for the database
+- The nightly export opens a connection for every order and never closes it. Checkout can’t get one. The fix is in export.js, line 48.
+- 20:31
+- **You merge the fix.**
+- With Autofix on, the pull request is already waiting, written from the error and the request that failed. You read it and decide.
+- Close connections after each export
+- Opened by Autofix
+- const db = await pool.connect();
+- - await exportOrder(db, order);
+- + try { await exportOrder(db, order); }
+- + finally { db.release(); }
+- 23:00
+- **It checks the fix worked.**
+- Bilis goes back to the logs and tells you on the pull request whether the error stopped. You can go to bed.
+- The error stopped.
+- None since you merged
+- You merged
+- **Three commands, and it’s yours.**
+- It’s the same software we host. No licence key, nothing held back for a bigger plan. For uptime checks, you also run a small probe in each place you want to check from.
+- git clone https://github.com/bilisapp/bilis && cd bilis
+- echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
+- docker compose up -d
+- No bill per gigabyte.
+- A noisy night costs you disk space.
+- No price per person.
+- Invite whoever needs to look.
+- No lock-in.
+- Standard OpenTelemetry in, and the source is public.
+- **It’s all in the box.**
+- **See what happened**
+- Logs
+- Search every line, live
+- Traces
+- See where a request got slow
+- Metrics
+- Chart your app and servers
+- **Know when it breaks**
+- Issues
+- Repeated errors become one
+- Alerts
+- Email, Slack or webhook
+- Uptime
+- And public status pages
+- **Get it fixed**
+- Your agent
+- Claude Code, Cursor, others
+- Autofix
+- A pull request to review
+- The check
+- Did the error really stop?
+- **Looking at Better Stack too?**
+- It’s a good product and it does more than Bilis. If you need a phone call at 3 am, choose them. If you want it on your own machine, choose us.
+- Bilis
+- Better Stack
+- Where it runs
+- Your server, or ours
+- Their cloud. You can bring your own storage, or ask for a cluster in your own VPC
+- What you pay
+- Self-hosted: only your server. Hosted: free, or talk to us for more
+- Per gigabyte, plus $29 a month for each person on call
+- Hosted free plan
+- 100,000 logs and spans a day, kept 30 days
+- For personal projects: 3 GB of logs and 3 GB of traces, kept 3 days
+- What an agent can do
+- Read. There is no tool that writes
+- Read and write, or read-only if you set it
+- Phone calls and on-call
+- No
+- Yes
+- Session replay, browser tests
+- No
+- Yes
+- Better Stack’s public prices and pages, read on 22 December 2026. $29 is billed yearly.
+- **It’s your production.Keep it.**
+- Run it yourself
+- Start free, hosted
+
+## L3 with hero B, product first
+
+- Bilis
+- Agents
+- Features
+- Learn
+- Docs
+- Pricing
+- Source
+- Log in
+- Start free
+- **Your agent reads the logs. You own the server.**
+- Logs, traces, errors, alerts and uptime checks in one app. Run it yourself for free, or let us host it.
+- Run it yourself
+- Start free, hosted
+- Claude Code
+- ~/shop
+- Checkout is down. Why?
+- bilis error-summary
+- TooManyConnections, 48 times since 20:11
+- bilis get-trace
+- Checkout waited 30 seconds for the database
+- POST /checkout
+- 30.1s
+- checkout.create
+- 30.0s
+- pool.connect
+- 30.0s
+- The nightly export opens a connection for every order and never closes it, so checkout can’t get one.
+- The fix is in export.js, line 48. Want me to write it?
+- Example session. The tools are real.
+
+## Feature page: Uptime
+
+- Bilis
+- Agents
+- Features
+- Pricing
+- Docs
+- Source
+- Log in
+- Start free
+- **It takes two to call it down.**
+- Bilis checks your site from several regions. You only get a message when two of them fail twice in a row, so one bad network route never interrupts your evening.
+- Add your first check
+- How checks are judged
+- **One failure is noise. Two regions are news.**
+- 14:00
+- 14:05
+- 14:10
+- 14:15
+- 14:20
+- Frankfurt
+- Virginia
+- Singapore
+- What Bilis says
+- Up
+- Down
+- Up
+- 14:05. Singapore fails once.
+- The check page shows it. Nobody gets a message.
+- 14:12. Two regions, twice in a row.
+- An incident opens and your team hears about it.
+- 14:17. Everyone gets through.
+- The incident closes and you get the all-clear.
+- Illustrative incident. Regions depend on where probes run.
+- **Down is a question. The logs have the answer.**
+- An uptime check on its own stops at “it’s down”. Bilis holds your logs too, so every incident links to what your app was saying at that moment.
+- Checkout was down for 6 minutes
+- HTTP 503
+- 14:11 to 14:17, seen from Frankfurt, Virginia and Singapore
+- Logs from the same minutes
+- storefront
+- 14:10:52
+- WARN
+- api
+- Database pool at 48 of 50 connections
+- 14:11:03
+- ERROR
+- api
+- Too many connections, checkout refused
+- 14:11:04
+- ERROR
+- worker
+- export-orders holds 31 connections
+- 14:16:40
+- INFO
+- worker
+- export-orders finished, connections released
+- Checkout is down
+- status.acme.com
+- Checkout
+- Down since 14:11
+- Storefront
+- Working
+- Customer accounts
+- Working
+- 14:14
+- We found the cause and are restarting payments now. Your cart is safe.
+- **Tell customers before they ask.**
+- Publish the checks you choose, under names your customers know. Outages appear on their own, and you add the human part.
+- Use a Bilis address or your own domain. Your URLs, error messages and response times stay private.
+- **The details, before you ask.**
+- How often
+- Every minute or every five minutes
+- How fast you know
+- Two to three minutes for a one-minute check
+- What it can check
+- Status, text on the page, a JSON value, a pattern or the size
+- Certificates
+- A warning 14 days and 3 days before they expire
+- Where it tells you
+- Email, Slack or a signed webhook
+- How many checks
+- As many as you need. We don’t count them
+- What it doesn’t do
+- Phone calls, on-call rotas, browser tests or checks faster than a minute. If you need those, use a dedicated tool
+- **Know it’s down.Know why.**
+- Free to self-host. The hosted Free plan needs no card.
+- Add your first check
+- Read the docs
+
+## One idea per feature: heroes
+
+- Logs
+- **It was in the logs all along.**
+- Search every line your services wrote, and find the one that was hiding.
+- Issues
+- **Forty-eight errors. One problem.**
+- Repeats of the same exception become one issue, with its stack and what led up to it.
+- Traces
+- **Something in there is slow. See what.**
+- Follow one request through every service and see where the time went.
+- Alerts
+- **Hear about it before it pops.**
+- Useful rules are switched on from your first data. Tune them, or turn them off.
+- Agents
+- **Stop pasting logs into your agent.**
+- Claude Code, Cursor and others read production for themselves. Read-only, always.
+- Autofix
+- **Merge the fix. Watch the error stop.**
+- An agent opens the pull request. After you merge, Bilis checks the logs to see if it worked.
+- You merged
+
+## The message, and the order to build it
+
+- **Your agent can read production.**
+- The one thing people should remember. It’s for developers who run their own apps, alone or in a team of two or three, and get to be on call for all of it.
+- Why believe it
+- What we say
+- What we show
+- It finds the cause
+- Ask why checkout failed. Get the line of code.
+- A real agent session next to the trace it read
+- It checks the fix
+- Merge the fix. Watch the error stop.
+- The error chart going to zero after the merge
+- It’s yours
+- Run it on your own server, free. No bill per gigabyte.
+- The Compose file, and what a month costs in disk
+- **How it sounds**
+- Like a colleague who has been paged before: calm, exact and a little dry. The joke goes in the picture. The words stay plain.
+- Say what it can’t do on the same page as what it can. Never call it open source; it’s source-available. Never invent users, numbers or quotes.
+- **How it looks**
+- Two worlds that don’t mix. The product is grey, and colour means data. The stories are ink drawings on cream paper, in the logo’s four colours.
+- One creature per idea. Show the real product beside it, so nobody has to guess what they’d get.
+- **Build it in this order**
+- Step
+- What to make
+- How we know it worked
+- 1. Fix what’s out of date
+- The link preview still says “log storage and search”, and the features page says we have no status pages. Neither is true now.
+- Every shared link describes today’s product
+- 2. The landing page
+- L1, leading with agents. Then point the first email at connecting one.
+- More new teams send a log, and more connect an agent
+- 3. Feature pages
+- Uptime first, then Issues, Traces, Alerts, Logs and Autofix on the same pattern.
+- People arrive from search and start a check or a project
+- 4. The field guide
+- One creature at a time: a page that teaches how to find the problem, and a post that links to it.
+- Visits and shares per plate. Draw more of what works
+- 5. The launch
+- Show HN and developer communities, once the page and a one-minute recording are ready.
+- Teams that are still sending data two weeks later
+
+## The field guide to production
+
+- **A field guide to production.**
+- The things that live in your logs, how to spot them, and what to ask your agent when you do.
+- **The N+1**
+- One request, thirty database calls, all nearly the same.
+- “Open the slowest request and count the repeated queries.”
+- **The Memory Leak**
+- Grows after every deploy. Never shrinks. Eventually pops.
+- “Chart memory for the worker since Monday.”
+- **The Silent Failure**
+- Everything returns 200. The orders still aren’t there.
+- “What did checkout log at 14:00, warnings included?”
+- **The Race Condition**
+- Fails one time in fifty. Never on your machine.
+- “Find requests that touched order 4182 at the same moment.”
+- **The Slow Query**
+- Fine with a thousand rows. Then you got customers.
+- “Which part of search got slower this month?”
+- **The Cascade**
+- One small timeout, and then everything.
+- “Which service failed first?”
+
+## Where people meet it
+
+- **Where people meet it**
+- Link preview, every page
+- Stop pasting logs into your agent.
+- bilis.app
+- Social post, one plate at a time
+- The Memory Leak
+- Grows after every deploy. Never shrinks. Eventually pops.
+- Field guide to production
+- bilis.app
+- GitHub README
+- Logs, traces and metrics your coding agent can read.
+- Stickers
+- Mine. No, mine.
+- SELECT *
+- Blog and docs article
+- How to spot an N+1 in a trace
+- First email, after the first log arrives
+- Your first log is in.
+- Now let your agent read it. Run this in your project:
+- claude mcp add --transport http \ bilis https://bilis.app/mcp
+- Then ask it: “What errors did my app have today?”
+- It can read your logs. It can’t change anything.
+- Release note, one feature and one picture
+- Uptime checks are here
+- Two regions have to agree before you get a message.

@@ -2,10 +2,10 @@
 title: Endpoints
 description: The ingest endpoints, how they authenticate, and the response contract they promise.
 order: 1
+answer: Bilis has four main ingest endpoints. POST /api/v1/logs, /api/v1/traces and /api/v1/metrics accept OTLP over HTTP in JSON or protobuf, and POST /api/v1/ingest accepts plain JSON log lines. All take a project API key as a bearer token. A malformed record is skipped and counted, never answered with a 400.
 ---
 
-Bilis exposes four ingest endpoints. They all authenticate the same way and
-all follow the same never-blame-the-client contract.
+What each endpoint takes, and what it answers when it worked:
 
 | Endpoint               | Payload                                                  | Success |
 | ---------------------- | -------------------------------------------------------- | ------- |
@@ -82,9 +82,8 @@ export. That matters because most OTel SDKs cannot speak OTLP/JSON at all — th
 Go, Java, .NET and Rust HTTP exporters are protobuf-only — so this is what lets
 them point straight at Bilis.
 
-It is decoded in-process, in **pure PHP**, by `app/Services/Ingest/Protobuf`:
-about three hundred lines reading the wire format, no composer package and no
-`ext-protobuf`. Every message is a method named after its `.proto` message, and
+It is decoded in-process, in **pure PHP**, by `app/Services/Ingest/Protobuf`: no
+composer package and no `ext-protobuf`. Every message is a method named after its `.proto` message, and
 unknown fields are skipped rather than refused, so a newer collector talking to
 an older Bilis keeps working.
 
@@ -104,7 +103,9 @@ JSON path is reachable:
 ```
 
 **gRPC on port 4317 is still not supported** and will not be: PHP is a poor
-gRPC server, and a Collector already bridges that hop.
+gRPC server, and a Collector already bridges that hop. The
+[Collector config generator](/tools/otel-collector-config) writes that file for
+you, and the glossary explains [what OTLP is](/glossary/otlp).
 
 ### Compression
 
@@ -207,11 +208,12 @@ at all counts as one skipped record — still `202`, never `400`.
 **Ingest does not return `4xx` for a bad payload.** This is deliberate, and it
 is a correctness rule rather than politeness:
 
-- OTel clients treat `4xx` as **permanent** and drop the batch. A malformed
+- OTel clients treat `400` and most other `4xx` codes as **permanent** and drop
+  the batch. A malformed
   field in one record would silently destroy the whole export, including the
   records that were fine.
-- They treat `5xx` as **retryable**. So a storage problem must present as `5xx`,
-  or the data is gone.
+- They retry `503`, along with `408`, `429`, `502` and `504`. So a storage problem
+  must present as `503`, or the data is gone.
 
 The two things that follow from that:
 
@@ -232,6 +234,6 @@ The two things that follow from that:
 Correct status codes buy more effective availability here than a second server
 would. The client is never blamed for a problem on our side.
 
-> **Note:** the payload is acknowledged first and parsed best-effort after. If
-> you need to know whether a specific record made it, check the counts in the
+> **Note:** the status code describes the batch, not each record in it. If you
+> need to know whether a specific record made it, check the counts in the
 > response — not the status code.

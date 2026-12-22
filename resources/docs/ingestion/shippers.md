@@ -2,10 +2,11 @@
 title: Shippers
 description: curl, OpenTelemetry exporters, a Laravel Monolog channel that correlates with traces, and Collector configuration that does not lose data.
 order: 7
+answer: You can send logs to Bilis in four ways: a curl or any HTTP client posting JSON to /api/v1/ingest, an OpenTelemetry SDK exporting over OTLP/HTTP, a Laravel Monolog channel, or an OpenTelemetry Collector. All four use a project API key. OTLP over gRPC is not supported, so set the exporter protocol to http/protobuf or http/json.
 ---
 
-Anything that can POST JSON can ship to Bilis. These are the four paths that
-are actually used.
+Already running OpenTelemetry? Use the SDK or the Collector. Otherwise start with
+curl, which proves the address and the key before anything else is involved.
 
 ## curl
 
@@ -176,7 +177,8 @@ Log::info('Card declined', ['order' => 41902, 'trace_id' => $traceId]);
 If you already run a Collector, point its OTLP HTTP exporter at Bilis. One
 exporter carries both logs and traces; this is the complete file, and the same
 one the [Traces](/docs/ingestion/traces#collector-configuration) and
-[Go](/docs/ingestion/go) pages use. Four settings decide whether you lose data
+[Go](/docs/ingestion/go) pages use. To build one for your own receivers, use the
+[Collector config generator](/tools/otel-collector-config). Four settings decide whether you lose data
 under load:
 
 ```yaml

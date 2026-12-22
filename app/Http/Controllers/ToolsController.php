@@ -2,15 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Tools\CollectorConfig;
 use App\Services\Tools\CrawlerView;
+use App\Services\Tools\CrawlerViewExample;
 use App\Services\Tools\FetchedPage;
 use App\Services\Tools\LogLevelCatalog;
 use App\Services\Tools\LogVolumeEstimate;
 use App\Services\Tools\PageFetcher;
 use App\Services\Tools\PageFetchFailed;
+use App\Services\Tools\PercentileEstimate;
 use App\Services\Tools\TimestampConversion;
 use App\Services\Tools\ToolCatalog;
 use App\Services\Tools\Traceparent;
+use App\Services\Tools\UptimeBudget;
 use DateTimeZone;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -41,9 +45,12 @@ class ToolsController extends Controller
 
     public function logLevels(Request $request, LogLevelCatalog $catalog): View
     {
+        $level = trim($this->text($request, 'level', 64));
+
         return view('marketing.tools.log-levels', [
             'systems' => $catalog->systems(),
-            'lookup' => $catalog->lookup($this->text($request, 'level', 64)),
+            'lookup' => $catalog->lookup($level === '' ? LogLevelCatalog::EXAMPLE : $level),
+            'example' => $level === '',
         ]);
     }
 
@@ -69,7 +76,7 @@ class ToolsController extends Controller
                 $this->text($request, 'tz', 64) ?: 'UTC',
             ),
             'timezones' => DateTimeZone::listIdentifiers(),
-            'units' => TimestampConversion::UNITS,
+            'units' => TimestampConversion::units(),
         ]);
     }
 
@@ -100,9 +107,43 @@ class ToolsController extends Controller
         return view('marketing.tools.crawler-view', [
             'url' => $url,
             'agent' => $agent,
-            'agents' => PageFetcher::AGENTS,
-            'view' => $view,
+            'agents' => PageFetcher::agentLabels(),
+            'view' => $view ?? ($error === null ? CrawlerViewExample::view() : null),
+            'example' => $view === null && $error === null,
             'error' => $error,
+        ]);
+    }
+
+    public function uptime(Request $request): View
+    {
+        $budget = UptimeBudget::fromInput($request->query());
+        $intervals = array_map(intval(...), (array) config('uptime.intervals'));
+
+        return view('marketing.tools.uptime', [
+            'budget' => $budget,
+            'targets' => array_map(fn (float $target): UptimeBudget => new UptimeBudget($target), UptimeBudget::TARGETS),
+            'resolutions' => array_map(
+                fn (int $interval): array => UptimeBudget::resolution($interval, UptimeBudget::DEFAULTS['window']),
+                $intervals,
+            ),
+            'regions' => max(1, (int) config('uptime.min_regions')),
+        ]);
+    }
+
+    public function collectorConfig(Request $request): View
+    {
+        return view('marketing.tools.collector-config', [
+            'collector' => CollectorConfig::fromInput($request->query()),
+        ]);
+    }
+
+    public function percentile(Request $request): View
+    {
+        return view('marketing.tools.percentile', [
+            'estimate' => PercentileEstimate::from(
+                $this->text($request, 'bounds', 4000),
+                $this->text($request, 'counts', 4000),
+            ),
         ]);
     }
 
@@ -122,7 +163,7 @@ class ToolsController extends Controller
             && RateLimiter::attempt('tools:crawler-view', 500, fn (): bool => true, 3600);
 
         if (! $allowed) {
-            throw new PageFetchFailed('That is a lot of fetches in a short while. Try again in a minute.');
+            throw PageFetchFailed::because('rate_limited');
         }
 
         $page = $fetcher->fetch($url, $agent);

@@ -2,19 +2,19 @@
 title: Cloudflare Workers
 description: Send a Worker's logs, request spans and exceptions to Bilis — with Cloudflare's own OTLP export, a Sentry-compatible SDK, or both.
 order: 12
+answer: There are two ways to send Cloudflare Workers telemetry to Bilis. Cloudflare's own OTLP export sends logs and request spans with no code change. The Sentry SDK for Workers sends exceptions with stack traces and needs a small wrapper around your handler. Use the export for everyday visibility and add the SDK for error detail.
 ---
 
 A Worker has no host to install an agent on and no long-lived process to run an
 OpenTelemetry SDK in, so the usual ways of shipping telemetry do not apply.
-Two do, and they complement each other:
+These two do:
 
 | Route                                             | What you get                                                  | Code change | Plan         |
 | ------------------------------------------------- | ------------------------------------------------------------- | ----------- | ------------ |
 | [Cloudflare OTLP export](#cloudflare-otlp-export) | `console.*` output, the runtime's own logs, request spans     | none        | Workers Paid |
 | [Sentry SDK](#sentry-sdk)                         | Exceptions with stack traces, breadcrumbs and request context | a wrapper   | any          |
 
-Use the export for the everyday picture and add the SDK when you want the
-stack trace behind an error. The snippets on **Projects → your project →
+The snippets on **Projects → your project →
 Monitor errors** are filled in with this instance's address and the project's
 DSN.
 
@@ -85,8 +85,8 @@ want to keep.
 ### Cost and availability
 
 The export is a Cloudflare feature, not a Bilis one. It needs the Workers Paid
-plan, is in beta, and from **1 October 2026** it is billed by Cloudflare at
-10 million included events a month per signal, then $0.05 per million. Check
+plan, and since **1 October 2026** Cloudflare bills it: 10 million included events
+a month per signal, then $0.05 per million (checked 21 December 2026). Check
 [Cloudflare's page](https://developers.cloudflare.com/workers/observability/exporting-opentelemetry-data/)
 for the current terms.
 

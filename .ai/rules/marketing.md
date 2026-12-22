@@ -9,7 +9,7 @@ paths:
 
 Public pages load exactly one bundle: `resources/js/marketing/marketing.ts` (a Vite input), pushed via
 `@push('scripts')` into the marketing layout's `@stack('scripts')`. It imports the page modules — `hero-shader` (Paper
-ShaderMount), `live-tail`, `copy` — and each finds its own `data-*` hook and no-ops when absent, so a page pays only for
+ShaderMount, imported dynamically so only a page with the hero downloads it), `live-tail`, `copy` — and each finds its own `data-*` hook and no-ops when absent, so a page pays only for
 what it uses. Never import Inertia or anything from `resources/js/app.ts` here: keeping the marketing pages Inertia-free
 is what lets SSR stay off.
 

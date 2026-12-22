@@ -1,0 +1,12 @@
+<style>
+  .text { position: absolute; left: 96px; top: 88px; width: 1200px; }
+  .label { font-size: 30px; }
+  h1 { margin-top: 32px; font-size: 104px; }
+  p { margin-top: 28px; width: 940px; font-size: 36px; }
+  .plate { right: 96px; bottom: 80px; width: 1000px; height: 600px; object-position: right bottom; }
+  .plate.bleed-left { left: 0; right: auto; bottom: 200px; width: 1330px; height: 270px; object-position: left; }
+</style>
+<div class="card">
+  <div class="text"><b class="label">{{label}}</b><h1>{{title}}</h1><p>{{line}}</p></div>
+  <img class="plate {{bleed}}" src="{{plate}}">
+</div>

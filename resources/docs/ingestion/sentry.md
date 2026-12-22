@@ -1,20 +1,28 @@
 ---
 title: Sentry-compatible ingest
-description: Bilis speaks the Sentry SDKs' ingest protocol, so an SDK you already have can ship exceptions here as searchable error logs.
+description: Bilis accepts what the Sentry SDKs send, so an SDK you already have can report exceptions here, grouped into issues next to your logs.
 order: 11
+answer: Bilis accepts events from the Sentry SDKs: change the DSN to one from your Bilis project and the SDK reports exceptions there instead. Each one is stored as an error log and grouped with others like it into an issue you can resolve or ignore. Performance transactions, session data and attachments are not stored.
+faq:
+  - q: Can I use the Sentry SDK with a different backend?
+    a: Yes, if the backend accepts the SDK's envelope protocol. Bilis does: replace the DSN with the one shown on your Bilis project page and leave the rest of the SDK setup alone. Set the traces sample rate to zero, because Bilis does not store Sentry transactions.
+  - q: Does Bilis group Sentry SDK errors into issues?
+    a: Yes. Records at error level or above that name an exception type or carry a readable stack trace are grouped by a fingerprint. An issue shows its stack, breadcrumbs, request context and events, and can be resolved, ignored or reopened. There is no assignment to people.
+  - q: Is Bilis a full replacement for Sentry?
+    a: No. Bilis covers grouped exceptions, logs, traces, metrics and alerts in one self-hosted place, but it drops Sentry's transactions, sessions, attachments and minidumps, and has no issue assignment. If your team depends on those parts, stay with Sentry.
+  - q: Why are browser errors from the Sentry SDK not arriving in Bilis?
+    a: The usual cause is the origin list. A web page may only post to Bilis from an origin listed under Browser origins in the project settings, with its scheme, host and any unusual port. The list starts empty, which allows servers but no browsers.
 ---
 
 Sentry's SDKs are good at one thing Bilis does not do itself: catching an
 exception in your application and packaging it with the context around it.
-Bilis implements the ingest protocol those SDKs speak, so you can point one at
-Bilis and have its exceptions land in your log stream.
 
-This is protocol compatibility for log ingestion, and nothing more. Bilis is a
-log store: exceptions arrive as `ERROR` records in the same table, searchable
-over the same time range as everything else you ship. There is no issue list,
-no grouping, no assignment and no resolve button, and none is planned. If you
-want error tracking, you want Sentry — this is for putting the exceptions your
-app already reports next to the logs that explain them.
+This is protocol compatibility for error events, and nothing more. Exceptions
+arrive as log records in the same table as everything else you ship, searchable
+over the same time range. They also appear on the **Issues** page, where repeats
+of one error are a single issue with its stack trace, breadcrumbs and events.
+Issues can be resolved, ignored and reopened, and a resolved issue that comes
+back is marked as regressed. There is no assignment.
 
 > Sentry is a trademark of Functional Software, Inc. Bilis is not affiliated
 > with, endorsed by, or a replacement for it; the SDKs remain theirs, and this
@@ -80,7 +88,7 @@ Logs page finds one class of failure. See
 ## What is not stored
 
 An SDK sends more than events. Performance transactions, sessions, attachments,
-minidumps and client reports all belong to features Bilis does not have, so they
+minidumps and client reports have no place in what this endpoint stores, so they
 are counted and dropped. The SDK is never told they failed — it would only retry
 them.
 

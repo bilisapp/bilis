@@ -1,6 +1,9 @@
 <?php
 
 use App\Services\Tools\Traceparent;
+use Tests\TestCase;
+
+uses(TestCase::class);
 
 it('decodes the example from the specification', function () {
     $parsed = Traceparent::parse('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');

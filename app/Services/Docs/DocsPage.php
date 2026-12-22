@@ -2,11 +2,16 @@
 
 namespace App\Services\Docs;
 
+use Illuminate\Support\Carbon;
+
 /**
  * One markdown file under `resources/docs`, described by its front matter.
  */
 class DocsPage
 {
+    /**
+     * @param  list<array{q: string, a: string}>  $faq
+     */
     public function __construct(
         public readonly string $section,
         public readonly string $slug,
@@ -14,6 +19,9 @@ class DocsPage
         public readonly ?string $description,
         public readonly int $order,
         public readonly string $path,
+        public readonly ?string $answer = null,
+        public readonly array $faq = [],
+        public readonly ?Carbon $updated = null,
     ) {}
 
     /**

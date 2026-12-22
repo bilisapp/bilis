@@ -1,0 +1,19 @@
+{
+  "kind": "creature",
+  "label": "Field guide to production",
+  "title": "The N+1",
+  "line": "One request, thirty database calls, all nearly the same.",
+  "ask": "Open the slowest request and count the repeated queries.",
+  "plate": "shoal",
+  "formats": [
+    "social-post",
+    "link-preview",
+    "sticker",
+    "blog-cover"
+  ],
+  "overrides": {
+    "blog-cover": {
+      "title": "How to spot an N+1 in a trace"
+    }
+  }
+}

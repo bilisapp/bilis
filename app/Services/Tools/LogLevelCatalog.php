@@ -16,6 +16,9 @@ use App\Services\Logs\SeverityLevel;
  */
 final class LogLevelCatalog
 {
+    /** What the page looks up before anyone has typed. */
+    public const EXAMPLE = 'warning';
+
     /**
      * Native level names and values, least to most severe.
      *

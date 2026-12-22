@@ -1,13 +1,28 @@
 ---
 title: Bilis decodes OTLP protobuf without a protobuf library
-description: Why the binary OTLP endpoint is a few hundred lines of hand-written PHP instead of a composer package or PECL extension, and why that is safe.
+description: Why the binary OTLP endpoint is hand-written PHP instead of a composer package or PECL extension, and why that is safe.
 date: 2026-08-27
 author: Samuel Vrablik
+updated: 2026-12-21
+answer: Bilis decodes OTLP protobuf with a small hand-written reader in pure PHP, with no composer package and no ext-protobuf. The target is a few fixed OpenTelemetry messages whose field numbers never change meaning. That keeps installs free of a compile step, and tests check that protobuf and JSON versions of the same export produce identical rows.
+faq:
+  - q: Can PHP decode OTLP protobuf without the protobuf extension?
+    a: Yes. The protobuf wire format is small enough to read in plain PHP: varints, fixed-width values and length-delimited chunks. Bilis does this for OTLP logs, traces and metrics with its own reader, so neither ext-protobuf nor a generated class library has to be installed.
+  - q: Is it safe to hand-write a protobuf decoder?
+    a: It is reasonable for a small, stable set of messages. Protobuf compatibility rules mean a field number never changes meaning, and unknown fields can be skipped. The decoder must bounds-check every read, avoid copying nested messages and scrub invalid UTF-8, and it needs tests against bytes from a real exporter.
+  - q: Does Bilis accept OTLP over gRPC?
+    a: No. Bilis accepts OTLP over HTTP only, in the JSON or protobuf encoding. Set the exporter protocol to http/protobuf or http/json. If an application can only speak gRPC, put an OpenTelemetry Collector in front of Bilis: it can receive gRPC and export over HTTP.
 ---
+
+> **Update, 21 December 2026:** this post described the decoder when it read logs
+> only. Bilis now also accepts traces and metrics, so it reads three request
+> messages, and the code has grown to six files and just under two thousand lines
+> with comments. It is still pure PHP with no dependency. The post also said
+> protobuf has five wire types; it has six, and the text below is corrected.
 
 Point an OpenTelemetry collector at Bilis and, unless you have gone out of your
 way to configure otherwise, it will send `application/x-protobuf`. That is the
-default encoding for OTLP/HTTP, so supporting it is not optional — an endpoint
+default encoding of the Collector's [OTLP](/glossary/otlp)/HTTP exporter, so supporting it is not optional — an endpoint
 that only speaks OTLP/JSON is an endpoint most exporters cannot use.
 
 The usual way to accept it is `ext-protobuf` or a generated PHP class library.
@@ -32,7 +47,7 @@ target, and the cost of owning it is a few hundred lines.
 
 ## The wire format is genuinely small
 
-Protobuf's encoding has five wire types. Two of them are the deprecated group
+Protobuf's encoding has six wire types. Two of them are the deprecated group
 encoding, which the reader rejects outright. That leaves varints,
 length-delimited chunks and the fixed-width types. Every read is bounds-checked
 against the end of the reader's window, and anything it cannot represent is

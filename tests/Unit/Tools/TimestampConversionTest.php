@@ -1,6 +1,9 @@
 <?php
 
 use App\Services\Tools\TimestampConversion;
+use Tests\TestCase;
+
+uses(TestCase::class);
 
 it('detects the unit from the number of digits', function (string $input, string $unit) {
     $conversion = TimestampConversion::from($input);

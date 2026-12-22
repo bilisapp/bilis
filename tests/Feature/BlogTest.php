@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use App\Services\Blog\BlogRepository;
 use App\Services\Markdown\MarkdownRenderer;
+use App\Services\Seo\StructuredData;
 use Illuminate\Support\Facades\File;
+use Tests\Support\JsonLd;
 
 use function Pest\Laravel\get;
 
@@ -223,6 +225,133 @@ it('serves a well-formed atom feed', function () {
     expect((string) $entry->content['type'])->toBe('html')
         ->and((string) $entry->content)->toContain('<h2>')
         ->and((string) $entry->content)->toContain('&amp; an ampersand');
+});
+
+/**
+ * A post with everything the front matter can carry.
+ */
+function fullPostFixture(): void
+{
+    blogFixture([
+        '2026-05-06-a-post.md' => <<<'MD'
+            ---
+            title: A post about ingest
+            description: What the endpoint answers.
+            answer: Ingest answers 202 & counts what it skipped.
+            date: 2026-05-06
+            updated: 2026-07-08
+            author: Samuel Vrablik
+            faq:
+              - q: Does it return 400?
+                a: No, never <for a bad record>.
+            ---
+
+            ## One
+
+            Body.
+
+            ## Two
+
+            Body.
+
+            ## Three
+
+            Body.
+            MD,
+        '2026-06-01-newer.md' => "---\ntitle: A newer post\ndate: 2026-06-01\n---\n\nBody.\n",
+    ]);
+}
+
+it('leads with the answer instead of the description, and keeps the description in the meta tags', function () {
+    fullPostFixture();
+
+    $html = html(get(route('blog.show', ['post' => 'a-post']))->assertOk());
+
+    expect($html)->toContain('Ingest answers 202 &amp; counts what it skipped.</p>')
+        ->not->toContain('What the endpoint answers.</p>')
+        ->toContain('<meta name="description" content="What the endpoint answers.">')
+        ->toContain('<time datetime="2026-07-08">8 Jul 2026</time>');
+});
+
+it('prints the questions after the prose and lists them in the contents', function () {
+    fullPostFixture();
+
+    $html = html(get(route('blog.show', ['post' => 'a-post']))->assertOk());
+
+    expect($html)->toContain('Does it return 400?')
+        ->toContain('No, never &lt;for a bad record&gt;.')
+        // Three headings in the prose; the questions make the fourth.
+        ->toContain('On this page')
+        ->toContain('href="#faq"')
+        ->and(substr_count($html, 'aria-current="page"'))
+        ->toBe(substr_count(html(get(route('blog.index'))), 'aria-current="page"'));
+
+    expect(strpos($html, 'id="faq"'))->toBeGreaterThan(strpos($html, 'id="three"'));
+});
+
+it('serves the same post from the cached index', function () {
+    fullPostFixture();
+
+    app(BlogRepository::class)->posts();
+    $post = app(BlogRepository::class)->find('a-post');
+
+    expect($post?->answer)->toBe('Ingest answers 202 & counts what it skipped.')
+        ->and($post?->faq)->toBe([['q' => 'Does it return 400?', 'a' => 'No, never <for a bad record>.']])
+        ->and($post?->updated?->toDateString())->toBe('2026-07-08');
+});
+
+it('describes a post as structured data', function () {
+    fullPostFixture();
+    config(['app.url' => 'https://bilis.example.com']);
+
+    $nodes = JsonLd::nodes(html(get(route('blog.show', ['post' => 'a-post']))));
+    $url = 'https://bilis.example.com/blog/a-post';
+
+    expect($nodes['BlogPosting'])->toMatchArray([
+        'headline' => 'A post about ingest',
+        'description' => 'What the endpoint answers.',
+        'mainEntityOfPage' => $url,
+        'datePublished' => '2026-05-06',
+        'dateModified' => '2026-07-08',
+        'inLanguage' => 'en',
+        'author' => ['@type' => 'Person', 'name' => 'Samuel Vrablik'],
+        'publisher' => ['@id' => StructuredData::organizationId()],
+        'isPartOf' => ['@id' => StructuredData::websiteId()],
+    ])
+        ->and(array_column($nodes['BreadcrumbList']['itemListElement'], 'item'))
+        ->toBe(['https://bilis.example.com', 'https://bilis.example.com/blog', $url])
+        ->and($nodes['FAQPage']['mainEntity'][0]['name'])->toBe('Does it return 400?');
+
+    // A post nobody updated claims no modification date.
+    expect(JsonLd::nodes(html(get(route('blog.show', ['post' => 'newer']))))['BlogPosting'])
+        ->not->toHaveKey('dateModified')
+        ->not->toHaveKey('author');
+});
+
+it('carries the answer, the questions and the declared update into the feed', function () {
+    fullPostFixture();
+
+    $xml = simplexml_load_string((string) get(route('blog.feed'))->assertOk()->getContent());
+
+    expect($xml)->not->toBeFalse();
+
+    /** @var SimpleXMLElement $xml */
+    $entry = $xml->entry[1];
+
+    expect((string) $entry->content)->toStartWith('<p>Ingest answers 202 &amp; counts what it skipped.</p>')
+        ->toContain('<dt>Does it return 400?</dt>')
+        ->toContain('<dd>No, never &lt;for a bad record&gt;.</dd>')
+        ->and((string) $entry->published)->toBe('2026-05-06T00:00:00+00:00')
+        ->and((string) $entry->updated)->toBe('2026-07-08T00:00:00+00:00')
+        // An older post updated last is what moves the feed.
+        ->and((string) $xml->updated)->toBe('2026-07-08T00:00:00+00:00');
+});
+
+it('gives every published post an answer and questions that stand alone', function () {
+    foreach (app(BlogRepository::class)->posts() as $post) {
+        expect(str_word_count((string) $post->answer, 0, '0..9'))->toBeGreaterThan(35, $post->slug)
+            ->and(count($post->faq))->toBeGreaterThanOrEqual(3, $post->slug);
+    }
 });
 
 it('keeps the blog free of the inertia bundle', function () {

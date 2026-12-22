@@ -1,0 +1,18 @@
+{
+  "limits": {
+    "title": 60,
+    "line": 110,
+    "ask": 70
+  },
+  "never": {
+    "open[- ]?source": "Bilis is source-available (FSL-1.1-ALv2).",
+    "\\b(coming soon|roadmap|next (week|month|quarter))\\b": "No promises and no dates.",
+    "\\b(trusted by|loved by|join \\d|thousands of|\\d+ (teams|companies|developers))\\b": "No invented users.",
+    "\\b(first|only) (mcp|observability)": "Others have MCP servers too.",
+    "\\b(seamless|robust|unlock|effortless|supercharge|game[- ]chang\\w*|revolution\\w*|powerful|leverage|delve)\\b": "Say what it does instead.",
+    "\\b(clickhouse|laravel|protobuf)\\b": "Say what the reader gets, not what it is built with.",
+    "(never leaves?|stays on) your (server|box|machine)": "An agent that reads a line receives it.",
+    "\\b(guaranteed|100%|zero downtime|never miss)\\b": "We can’t promise that.",
+    "!": "Calm. No exclamation marks."
+  }
+}

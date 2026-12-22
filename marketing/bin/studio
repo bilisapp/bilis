@@ -1,0 +1,375 @@
+#!/usr/bin/env -S uv run --quiet --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["pillow>=11,<13", "numpy>=2,<3"]
+# ///
+"""Bilis marketing studio. See ../README.md.
+
+  studio list                      topics, drawings and formats
+  studio check                     copy rules, missing drawings, missing facts
+  studio brief topic "<idea>"      a complete writing prompt, for any model
+  studio brief plate "<idea>"      a complete prompt for inventing a drawing
+  studio draw <plate> [-n 3]       draw a plate with agy, into out/drafts
+  studio accept <draft.jpg>        make a draft the plate's original
+  studio render [topic ...] [-f format]
+  studio publish <plate>           a small WebP in public/plates for the site
+"""
+import argparse
+import html
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+REPO = ROOT.parent
+OUT = ROOT / "out"
+ORIGINALS = ROOT / "plates" / "originals"
+CREAM = (243, 240, 231)
+BRAIN = Path.home() / ".gemini" / "antigravity-cli" / "brain"
+CHROMES = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "google-chrome", "chromium", "chromium-browser",
+]
+
+
+def load(path):
+    return json.loads((ROOT / path).read_text())
+
+
+def plates():
+    return load("plates/plates.json")
+
+
+def formats():
+    return load("templates/formats.json")
+
+
+def topics():
+    return {p.stem: json.loads(p.read_text()) for p in sorted((ROOT / "topics").glob("*.json"))}
+
+
+def fail(message):
+    sys.exit(f"studio: {message}")
+
+
+def pick(known, wanted, what):
+    unknown = [w for w in wanted if w not in known]
+    if unknown:
+        fail(f"no {what} called {', '.join(unknown)}. Known: {', '.join(known)}")
+    return {k: known[k] for k in (wanted or known)}
+
+
+# --- words ---------------------------------------------------------------
+
+def variants(topic):
+    """The copy as written, then the copy of each format that overrides it."""
+    yield "", topic
+    for name, override in topic.get("overrides", {}).items():
+        yield f" ({name})", override
+
+
+def problems():
+    rules, known, sizes, found, seen = load("brand/rules.json"), plates()["plates"], formats(), [], {}
+    for slug, topic in topics().items():
+        say = lambda message: found.append(f"{slug}: {message}")
+        for field in ("kind", "label", "title", "line", "plate", "formats"):
+            if not topic.get(field):
+                say(f"no {field}")
+        for name in [*topic.get("formats", []), *topic.get("overrides", {})]:
+            if name not in sizes:
+                say(f"unknown format {name}")
+        for name in topic.get("overrides", {}):
+            if name not in topic.get("formats", []):
+                say(f"has words for {name} but doesn't make one")
+        if topic.get("plate") not in known:
+            say(f"drawing {topic.get('plate')} is not in plates.json")
+        if topic.get("kind") == "creature" and not topic.get("ask"):
+            say("a creature needs an ask")
+        if topic.get("kind") != "creature" and not topic.get("facts"):
+            say("needs facts: the files that prove its claims")
+        for path in topic.get("facts", []):
+            if not (REPO / path).exists():
+                say(f"fact source is gone: {path}")
+        for where, copy in variants(topic):
+            for field, limit in rules["limits"].items():
+                text = copy.get(field, "")
+                if len(text) > limit:
+                    say(f"{field}{where} is {len(text)} characters, the limit is {limit}")
+                for pattern, why in rules["never"].items():
+                    if hit := re.search(pattern, text, re.I):
+                        say(f'{field}{where} says "{hit[0]}". {why}')
+        for field in ("title", "line"):
+            other = seen.setdefault((field, topic.get(field)), slug)
+            if other != slug:
+                say(f"same {field} as {other}")
+    for name in known:
+        if not (ORIGINALS / f"{name}.jpg").exists():
+            found.append(f"{name}: in plates.json but not drawn yet (studio draw {name})")
+    return found
+
+
+def check(_):
+    found = problems()
+    print("\n".join(found) or f"{len(topics())} topics and {len(plates()['plates'])} drawings, nothing wrong.")
+    print("This checks words, not truth. Run the fact-check skill before anything goes out.", file=sys.stderr)
+    sys.exit(bool(found))
+
+
+def brief(args):
+    limits = load("brand/rules.json")["limits"]
+    text = (ROOT / "briefs" / f"{args.what}.md").read_text()
+    for key, value in {**limits, "request": " ".join(args.idea)}.items():
+        text = text.replace("{{" + key + "}}", str(value))
+    drawings = {k: v["means"] for k, v in plates()["plates"].items()}
+    print(text)
+    print("---\n\n" + (ROOT / "brand" / "message.md").read_text())
+    print("---\n\n# Drawings we have\n")
+    print("\n".join(f"- {k}: {v}" for k, v in drawings.items()))
+    if args.what == "topic":
+        print("\n# Topics we have\n")
+        for slug, topic in topics().items():
+            print(f"{slug}.json\n{json.dumps(topic, ensure_ascii=False, indent=2)}\n")
+        print("# Formats\n")
+        print("\n".join(f"- {k}: {v['use']}" for k, v in formats().items()))
+    else:
+        print("\n# Subjects that worked\n")
+        print("\n".join(f"- {v['subject']}" for v in plates()["plates"].values()))
+
+
+def show(_):
+    print("Topics")
+    for slug, topic in topics().items():
+        print(f"  {slug:16} {topic['title']}  [{', '.join(topic['formats'])}]")
+    print("\nDrawings")
+    for name, plate in plates()["plates"].items():
+        print(f"  {name:16} {plate['means']}")
+    print("\nFormats")
+    for name, spec in formats().items():
+        print(f"  {name:16} {spec['size'][0]}x{spec['size'][1]}  {spec['use']}")
+
+
+# --- drawings ------------------------------------------------------------
+
+def draw(args):
+    book = plates()
+    plate = pick(book["plates"], [args.plate], "drawing")[args.plate]
+    if not shutil.which("agy"):
+        fail("agy (the Antigravity CLI) is not installed")
+    drafts = OUT / "drafts"
+    drafts.mkdir(parents=True, exist_ok=True)
+    stamp = int(time.time())
+
+    def one(number):
+        # A name of its own is how the picture is found afterwards: agy keeps
+        # what it draws in its own folder, not in the working directory.
+        name = f"plate_{args.plate.replace('-', '_')}_{stamp}_{number}"
+        prompt = (
+            f"Use your image generation tool once, with image name {name}, aspect ratio {plate['ratio']}. "
+            f"Do nothing else, do not ask questions. Subject: {plate['subject']} {book['style']}"
+        )
+        with tempfile.TemporaryDirectory() as empty:
+            try:
+                run = subprocess.run(
+                    ["agy", "--mode", "accept-edits", "--print-timeout", "150s", "-p", prompt],
+                    cwd=empty, capture_output=True, text=True, timeout=180, stdin=subprocess.DEVNULL,
+                )
+                said = (run.stdout + run.stderr).strip()[-300:]
+            except subprocess.TimeoutExpired:
+                said = "timed out"
+        files = [f for f in BRAIN.glob(f"*/**/{name}*") if f.suffix in (".jpg", ".jpeg", ".png")]
+        if not files:
+            return f"draft {number} failed: {said}"
+        from PIL import Image
+        target = drafts / f"{args.plate}-{stamp}-{number}.jpg"
+        Image.open(files[0]).convert("RGB").save(target, quality=95)
+        return str(target)
+
+    with ThreadPoolExecutor(3) as pool:
+        print("\n".join(pool.map(one, range(1, args.n + 1))))
+    print("Look at them, then: studio accept <file>")
+
+
+def accept(args):
+    source = Path(args.draft)
+    name = re.sub(r"-\d{9,}-\d+$", "", source.stem)
+    pick(plates()["plates"], [name], "drawing")
+    target = ORIGINALS / f"{name}.jpg"
+    if target.exists() and not args.replace:
+        fail(f"{name} already has an original. Add --replace to swap it.")
+    shutil.copy(source, target)
+    print(target)
+
+
+def cutout(name):
+    """The original on a transparent ground: paper flattened, margins cropped."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFilter
+
+    source, target = ORIGINALS / f"{name}.jpg", OUT / "plates" / f"{name}.png"
+    if not source.exists():
+        fail(f"{name} is not drawn yet: studio draw {name}")
+    if target.exists() and target.stat().st_mtime > source.stat().st_mtime:
+        return target
+    pixels = np.asarray(Image.open(source).convert("RGB")).astype(float)
+    # The model's "flat cream" is never quite flat or quite our cream, so
+    # measure it at the top and bottom edge and divide it out.
+    edge = np.concatenate([pixels[:20].reshape(-1, 3), pixels[-20:].reshape(-1, 3)])
+    ratio = np.clip(pixels / np.median(edge, axis=0), 0, 1)
+    light = ratio.min(axis=2, keepdims=True)
+    paper = np.clip((light - 0.90) / 0.05, 0, 1)
+    flat = ((ratio * (1 - paper) + paper) * np.array(CREAM)).round().astype("uint8")
+    ys, xs = np.where(light[:, :, 0] < 0.80)
+    if not len(ys):
+        fail(f"{name} looks empty")
+    pad, (height, width) = 16, light.shape[:2]
+    # A drawing that runs off an edge keeps that edge exactly.
+    left = 0 if xs.min() < pad else xs.min() - pad
+    box = (int(left), int(max(0, ys.min() - pad)), int(min(width, xs.max() + pad)), int(min(height, ys.max() + pad)))
+    image = Image.fromarray(flat).crop(box)
+    # Only paper connected to the outside goes; paper inside the animal stays.
+    ground = np.asarray(image).astype(float).min(axis=2) / CREAM[2] > 0.93
+    mask = Image.new("L", (image.width + 2, image.height + 2), 255)
+    mask.paste(Image.fromarray((ground * 255).astype("uint8")), (1, 1))
+    ImageDraw.floodfill(mask, (0, 0), 128)
+    inside = (np.asarray(mask)[1:-1, 1:-1] != 128) * 255
+    image.putalpha(Image.fromarray(inside.astype("uint8")).filter(ImageFilter.GaussianBlur(0.8)))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    image.save(target)
+    return target
+
+
+def publish(args):
+    from PIL import Image
+
+    pick(plates()["plates"], [args.plate], "drawing")
+    target = REPO / "public" / "plates" / f"{args.plate}.webp"
+    if target.exists() and not args.replace:
+        fail(f"{target.relative_to(REPO)} exists. Add --replace to swap it.")
+    image = Image.open(cutout(args.plate))
+    ground = Image.new("RGBA", image.size, (*CREAM, 255))
+    ground.alpha_composite(image)
+    ground.convert("RGB").resize((640, round(image.height * 640 / image.width)), Image.LANCZOS).save(target, quality=84)
+    print(f"{target.relative_to(REPO)}, {target.stat().st_size // 1024} KB")
+
+
+# --- pictures ------------------------------------------------------------
+
+def fonts():
+    faces = []
+    for weight in (400, 500, 600):
+        found = sorted((REPO / "public/build/assets").glob(f"geist-{weight}-normal-*.woff2"))
+        if not found:
+            fail("the Geist font is missing. Run npm run build first.")
+        faces.append(f"@font-face{{font-family:Geist;font-weight:{weight};src:url('{found[0].as_uri()}')}}")
+    return "".join(faces)
+
+
+def render(args):
+    from PIL import Image
+
+    chrome = next((c for c in map(shutil.which, CHROMES) if c), None) or fail("Chrome is not installed")
+    if found := problems():
+        print("\n".join(found), file=sys.stderr)
+        fail("fix these first")
+    sizes = pick(formats(), args.format, "format")
+    head = f"<!doctype html><meta charset=utf-8><style>{fonts()}{(ROOT / 'templates/base.css').read_text()}</style>"
+    logo = re.sub(r"<\?xml.*?\?>|<!--.*?-->", "", (REPO / "public/logo-mark.svg").read_text(), flags=re.S)
+    swap = {"#1f3a5f": "#f3f0e7", "#f3f0e7": "#111317"}
+    dark_logo = re.sub("|".join(swap), lambda m: swap[m[0].lower()], logo, flags=re.I)
+
+    jobs = [(slug, topic, name) for slug, topic in pick(topics(), args.topic, "topic").items()
+            for name in topic["formats"] if name in sizes]
+    if not jobs:
+        fail("nothing to render: those topics don't make that format")
+    for name in {topic["plate"] for _, topic, _ in jobs}:
+        cutout(name)
+
+    def one(job):
+        slug, topic, name = job
+        copy = {**topic, **topic.get("overrides", {}).get(name, {})}
+        width, height = sizes[name]["size"]
+        bleed = plates()["plates"][copy["plate"]].get("bleed")
+        values = {k: html.escape(copy.get(k, "")) for k in ("label", "title", "line", "ask")}
+        values |= {
+            "plate": cutout(copy["plate"]).as_uri(),
+            "bleed": f"bleed-{bleed}" if bleed else "",
+            "side": "" if bleed else "left",
+            "logo": dark_logo if name == "readme-banner" else logo,
+        }
+        body = (ROOT / "templates" / f"{name}.html").read_text()
+        body = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m[1]], body)
+        target = OUT / name / f"{slug}.png"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.unlink(missing_ok=True)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            page = Path(folder) / "page.html"
+            page.write_text(head + body)
+            subprocess.run(
+                [chrome, "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
+                 f"--user-data-dir={folder}/profile", "--default-background-color=00000000",
+                 "--allow-file-access-from-files", "--virtual-time-budget=3000",
+                 f"--window-size={width},{height}", f"--screenshot={target}", page.as_uri()],
+                capture_output=True, timeout=60,
+            )
+        if not target.exists():
+            return f"FAILED {name}/{slug}"
+        got = Image.open(target).size
+        return f"{target.relative_to(REPO)}" + ("" if got == (width, height) else f"  WRONG SIZE {got}")
+
+    with ThreadPoolExecutor(4) as pool:
+        lines = list(pool.map(one, jobs))
+    print("\n".join(lines))
+    sheet(jobs)
+    sys.exit(any("FAILED" in line or "WRONG" in line for line in lines))
+
+
+def sheet(jobs):
+    """Everything just rendered on one picture, to look at in one go."""
+    from PIL import Image
+
+    pictures = [Image.open(p).convert("RGBA") for s, _, n in jobs if (p := OUT / n / f"{s}.png").exists()]
+    rows, row, x = [], [], 0
+    for picture in pictures:
+        small = picture.resize((round(picture.width * 240 / picture.height), 240), Image.LANCZOS)
+        if row and x + small.width > 1500:
+            rows, row, x = [*rows, row], [], 0
+        row.append(small)
+        x += small.width + 16
+    rows.append(row)
+    board = Image.new("RGB", (1532, len(rows) * 256 + 16), (206, 209, 217))
+    for y, line in enumerate(rows):
+        x = 16
+        for small in line:
+            board.paste(small, (x, 16 + y * 256), small)
+            x += small.width + 16
+    board.save(OUT / "contact-sheet.png")
+    print("marketing/out/contact-sheet.png")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(required=True, metavar="command")
+    commands.add_parser("list").set_defaults(run=show)
+    commands.add_parser("check").set_defaults(run=check)
+    p = commands.add_parser("brief"); p.set_defaults(run=brief)
+    p.add_argument("what", choices=["topic", "plate"]); p.add_argument("idea", nargs="+")
+    p = commands.add_parser("draw"); p.set_defaults(run=draw)
+    p.add_argument("plate"); p.add_argument("-n", type=int, default=1, choices=range(1, 7))
+    p = commands.add_parser("accept"); p.set_defaults(run=accept)
+    p.add_argument("draft"); p.add_argument("--replace", action="store_true")
+    p = commands.add_parser("render"); p.set_defaults(run=render)
+    p.add_argument("topic", nargs="*"); p.add_argument("-f", "--format", action="append", default=[])
+    p = commands.add_parser("publish"); p.set_defaults(run=publish)
+    p.add_argument("plate"); p.add_argument("--replace", action="store_true")
+    args = parser.parse_args()
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

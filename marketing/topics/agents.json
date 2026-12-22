@@ -1,0 +1,15 @@
+{
+  "kind": "feature",
+  "label": "Agents",
+  "title": "Stop pasting logs into your agent.",
+  "line": "Claude Code, Cursor and others read production for themselves. Read-only, always.",
+  "plate": "anchovy",
+  "facts": [
+    "resources/docs/reference/mcp.md"
+  ],
+  "formats": [
+    "feature-card",
+    "link-preview",
+    "social-post"
+  ]
+}

@@ -6,6 +6,7 @@ use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Routing\Route as RouteElement;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Illuminate\Translation\PotentiallyTranslatedString;
 
 class TeamName implements ValidationRule
@@ -13,13 +14,16 @@ class TeamName implements ValidationRule
     /**
      * Run the validation rule.
      *
+     * The name's slug is checked as well as the name, because the slug is what
+     * becomes the first segment of the team's URLs: "É.S" would claim `/es`.
+     *
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         $name = strtolower(trim($value));
 
-        if (in_array($name, $this->reservedNames(), true)) {
+        if (array_intersect([$name, Str::slug($name)], $this->reservedNames()) !== []) {
             $fail(__('This team name is reserved and cannot be used.'));
         }
     }

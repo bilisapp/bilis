@@ -1,51 +1,41 @@
 <?php
 
-test('the landing hero carries the shader surface and its palette', function () {
-    $this->get(route('home'))
-        ->assertOk()
-        ->assertSee('data-fold-gradient', false)
-        ->assertSee('data-colors="#0d1420,#1f3a5f,#45bfa6,#f3c440,#f3f0e7"', false);
-});
+use App\Services\Localization\PublicMenu;
+use Illuminate\Support\Facades\File;
+use Tests\Support\JsonLd;
+use Tests\Support\VisibleFaq;
 
-test('each ground carries its own palette', function () {
-    // Light is authored, not derived: the dark stops inverted are a grey
-    // mess, so the light ground gets its own set and the entry picks one.
-    $this->get(route('home'))
-        ->assertOk()
-        ->assertSee('data-light-colors="#e4eaf3,#a9c6e2,#66c3ad,#dcb85e,#4a6c94"', false)
-        ->assertSee('data-light-bg-color="#f6f7f9"', false);
-});
+/** One section of the homepage, from its id to its closing tag. */
+function homeSection(string $page, string $id): string
+{
+    $start = strpos($page, "id=\"{$id}\"");
+
+    expect($start)->not->toBeFalse("the homepage has no #{$id}");
+
+    return substr($page, $start, strpos($page, '</section>', $start) - $start);
+}
 
 test('the pre-paint ground matches the background token', function () {
     // The inline style paints before the stylesheet lands; if it disagrees
-    // with --background the shader band opens on the wrong ground.
+    // with --background the page flashes.
     $this->get(route('home'))
         ->assertOk()
         ->assertSee('background-color: hsl(225 20% 97%)', false)
         ->assertSee('background-color: hsl(225 14% 8%)', false);
 });
 
-test('the hero and the product frame share one shader band', function () {
+test('the hero makes the promise and offers both ways to run it', function () {
     $page = $this->get(route('home'))->assertOk()->getContent();
 
-    $band = substr($page, strpos($page, 'data-fold-gradient'));
-    $band = substr($band, 0, strpos($band, '</section>'));
+    $hero = substr($page, strpos($page, 'data-hero'));
+    $hero = substr($hero, 0, strpos($hero, '</section>'));
 
-    expect($band)->toContain('Observability your')
-        ->toContain('coding agent can read.')
-        ->toContain(route('features.mcp'))
-        ->toContain('data-product-frame')
-        ->not->toContain('data-live-tail-list');
-});
-
-test('the live tail answers from the investigation section, below the waterfall', function () {
-    $page = $this->get(route('home'))->assertOk()->getContent();
-
-    $section = substr($page, strpos($page, 'id="product"'));
-    $section = substr($section, 0, strpos($section, '</section>'));
-
-    expect($section)->toContain('POST /checkout')
-        ->toContain('data-live-tail-list');
+    expect($hero)->toContain('Your agent reads the logs.')
+        ->toContain('You own the server.')
+        ->toContain('href="#own"')
+        ->toContain('href="'.route('register').'"')
+        ->toContain('/plates/anchovy.webp');
+    expect(substr_count($page, '<h1'))->toBe(1);
 });
 
 test('the landing page loads the marketing bundle but never boots inertia', function () {
@@ -57,61 +47,81 @@ test('the landing page loads the marketing bundle but never boots inertia', func
     $response->assertDontSee('data-page=', false);
 });
 
-test('marketing pages without a hero load no shader and no stream', function () {
-    $this->get(route('privacy'))
-        ->assertOk()
-        ->assertDontSee('data-fold-gradient', false)
-        ->assertDontSee('data-live-tail', false);
-});
-
-test('the live tail renders its whole stream server-side', function () {
-    $page = $this->get(route('home'))->assertOk()->getContent();
-
-    // Without JavaScript the pane must still read as a full stream: the
-    // script only ever adds to something already complete.
-    expect(substr_count($page, 'data-live-tail-list'))->toBe(1)
-        ->and(substr_count($page, '<time'))->toBe(12)
-        ->and($page)->toContain('data-live-tail-pool')
-        ->and($page)->toContain('text-severity-fatal');
-});
-
-test('the ingest snippet shows the round trip and can be copied', function () {
-    $this->get(route('home'))
-        ->assertOk()
-        ->assertSee('data-copy="ingest-request"', false)
-        ->assertSee('id="ingest-request"', false)
-        // The counts and status the controller actually answers with.
-        ->assertSee('202 Accepted', false)
-        ->assertSee('{"accepted":', false);
-});
-
-test('the connect section names the assistants and links each to its docs section', function () {
-    $page = $this->get(route('home'))->assertOk()->getContent();
-
-    $section = substr($page, strpos($page, 'id="ingest"'), strpos($page, 'id="why"') - strpos($page, 'id="ingest"'));
-
-    expect($section)->toContain('data-agent-clients');
-
-    foreach (['Claude', 'ChatGPT', 'Gemini CLI', 'Cursor', 'GitHub Copilot'] as $client) {
-        expect($section)->toContain($client);
-    }
-
-    $docs = $this->get(route('docs.show', ['section' => 'reference', 'page' => 'mcp']))->assertOk()->getContent();
-
-    preg_match_all('/docs\/reference\/mcp#([a-z0-9-]+)/', $section, $anchors);
-
-    expect($anchors[1])->not->toBeEmpty();
-
-    foreach (array_unique($anchors[1]) as $anchor) {
-        expect($docs)->toContain('id="'.$anchor.'"');
-    }
-});
-
 test('every section below the hero has a stable landmark', function () {
     $page = $this->get(route('home'))->assertOk()->getContent();
 
-    foreach (['product', 'ingest', 'why', 'direction', 'start'] as $section) {
-        expect($page)->toContain("id=\"{$section}\"")
-            ->toContain('data-marketing-section');
+    foreach (['evening', 'own', 'included', 'compare', 'start'] as $section) {
+        expect($page)->toContain("id=\"{$section}\" data-marketing-section");
     }
+
+    expect(html($this->get(route('home'))))->not->toContain('public/home.')->not->toContain('public/chrome.');
+});
+
+test('the example outage says it is an example and names real tools', function () {
+    $story = homeSection($this->get(route('home'))->assertOk()->getContent(), 'evening');
+
+    expect($story)->toContain('An example outage.')
+        ->toContain('bilis error-summary')
+        ->toContain('bilis get-trace')
+        ->and(substr_count($story, '<time'))->toBe(4);
+});
+
+test('the three commands are the ones in the README and can be copied', function () {
+    $own = html_entity_decode(homeSection($this->get(route('home'))->assertOk()->getContent(), 'own'));
+
+    expect($own)->toContain('data-copy="own-commands"')->toContain('id="own-commands"');
+
+    preg_match('/<code id="own-commands">(.*?)<\/code>/s', $own, $commands);
+
+    foreach (explode("\n", $commands[1]) as $command) {
+        expect(File::get(base_path('README.md')))->toContain($command);
+    }
+});
+
+test('the comparison follows the plan limits, dates its facts and names the trademark owner', function () {
+    config(['plans.free.events_per_day' => 2_500_000]);
+
+    $compare = html_entity_decode(homeSection($this->get(route('home'))->assertOk()->getContent(), 'compare'));
+
+    expect($compare)->toContain('2,500,000 logs and spans a day')
+        ->toContain('22 December 2026')
+        ->toContain('Better Stack, Inc., which is not affiliated with Bilis')
+        // The two rows Bilis loses stay on the page.
+        ->toContain('Phone calls and on-call')
+        ->toContain('Session replay, browser tests')
+        ->not->toContain(':price');
+});
+
+test('the comparison date is written in the language of the page', function (string $locale, string $date) {
+    expect($this->get(route("{$locale}.home"))->assertOk()->getContent())->toContain($date);
+})->with([['de', '22. Dezember 2026'], ['es', '22 de diciembre de 2026'], ['fr', '22 décembre 2026']]);
+
+test('every feature in the menu, the footer and the homepage leads to something that exists', function () {
+    $page = $this->get(route('home'))->assertOk()->getContent();
+
+    foreach ([...PublicMenu::features(), ...PublicMenu::learn()] as $items) {
+        foreach ($items as $item) {
+            expect($page)->toContain('href="'.public_route($item['page'], $item['params']).$item['fragment'].'"');
+
+            $target = $this->get(public_route($item['page'], $item['params']))->assertOk()->getContent();
+
+            if ($item['fragment'] !== '') {
+                expect($target)->toContain('id="'.ltrim($item['fragment'], '#').'"');
+            }
+
+            if ($item['plate'] !== null) {
+                expect(public_path($item['plate']['image']))->toBeFile();
+            }
+        }
+    }
+});
+
+test('the homepage FAQ is visible, matches its structured data and follows the plan limits', function () {
+    config(['plans.free.events_per_day' => 2_500_000]);
+
+    $page = $this->get(route('home'))->assertOk()->getContent();
+
+    VisibleFaq::assertMatches($page, 6);
+    expect($page)->toContain('2,500,000 log records and spans a day')
+        ->and(JsonLd::nodes($page))->toHaveKeys(['SoftwareApplication']);
 });

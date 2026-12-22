@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Tests\Support\JsonLd;
+use Tests\Support\VisibleFaq;
+
 use function Pest\Laravel\get;
 
 it('renders the pricing page to a logged-out visitor', function () {
@@ -34,7 +37,11 @@ it('publishes the configured Free plan numbers rather than literals', function (
         ->assertSee('25 alert rules')
         ->assertSee('45-day retention')
         ->assertSee('900 requests a minute')
-        ->assertSee('65%');
+        ->assertSee('65%')
+        // The comparison table and the FAQ quote the same numbers.
+        ->assertSee('2,500,000 per team')
+        ->assertSee('900, then a retryable 429')
+        ->assertSee('includes 2,500,000 events a day per team');
 });
 
 it('says metric data points are counted apart from events and kept as long', function () {
@@ -47,7 +54,8 @@ it('says metric data points are counted apart from events and kept as long', fun
 it('says the limits are soft and that nothing is purchasable', function () {
     $response = get(route('pricing'))->assertOk();
 
-    $response->assertSee('These limits are soft.')
+    $response->assertSee('These limits are soft, with one exception.')
+        ->assertSee('429 with Retry-After')
         ->assertSee('Self-hosting stays first-class')
         ->assertSee('No price list yet.')
         // Nothing on this page may read as a checkout, and no allowance may
@@ -86,4 +94,23 @@ it('marks pricing as the current item in the public header', function () {
     // The header renders its links twice — the wide row and the scrolling
     // mobile row — and both must agree on where the reader is.
     expect(substr_count($page, 'aria-current="page"'))->toBe(2);
+});
+
+it('compares the hosted plan with self-hosting in one table', function () {
+    get(route('pricing'))
+        ->assertOk()
+        ->assertSee('data-test="pricing-compare"', false)
+        ->assertSee('Hosted Free (bilis.app)')
+        ->assertSee('No plan limit');
+});
+
+it('publishes one visible FAQ that matches its structured data', function () {
+    VisibleFaq::assertMatches(get(route('pricing'))->assertOk()->getContent(), 6);
+});
+
+it('describes the software and its place in the site without ratings', function () {
+    $page = get(route('pricing'))->assertOk()->getContent();
+
+    expect(JsonLd::nodes($page))->toHaveKeys(['SoftwareApplication', 'BreadcrumbList'])
+        ->and($page)->not->toContain('aggregateRating');
 });

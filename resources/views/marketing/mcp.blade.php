@@ -1,8 +1,45 @@
+@php
+    use App\Services\Seo\StructuredData;
+
+    $faq = [
+        [
+            'q' => 'How do I connect Claude Code to my production logs?',
+            'a' => 'Send your logs to Bilis, then run "claude mcp add --transport http bilis" followed by your Bilis address and /mcp. Claude Code opens a browser, you sign in and approve the connection, and it can then search the logs of the teams you belong to. There is no API key to paste.',
+        ],
+        [
+            'q' => 'Can an AI agent change or delete my data through Bilis?',
+            'a' => 'No. All eleven tools on the Bilis MCP server are read-only. An agent connected this way cannot send, edit or delete telemetry, create a project, issue an API key, mute an alert or start an Autofix job, because the server has no tool that does any of those things.',
+        ],
+        [
+            'q' => 'What can a coding agent read from Bilis?',
+            'a' => 'A coding agent connected to Bilis can search logs, summarise errors, open a trace as a waterfall, read p95 and p99 latency per service, chart metrics and list firing alerts. It sees only the teams the person who approved the connection belongs to.',
+        ],
+        [
+            'q' => 'Which AI clients work with the Bilis MCP server?',
+            'a' => 'Bilis works with Claude Code, Claude Desktop, ChatGPT, Gemini CLI, Cursor and GitHub Copilot in VS Code. Other MCP clients can connect too if they support Streamable HTTP and OAuth, because the server address is the whole configuration.',
+        ],
+        [
+            'q' => 'Does my log data leave my server when an AI agent reads it?',
+            'a' => 'Yes, the part the agent asks for does. Your Bilis server runs the query and returns the matching lines or spans to your MCP client, which passes them to whichever AI model it uses. Everything the agent does not ask for stays in Bilis. Keep secrets out of logs either way.',
+        ],
+        [
+            'q' => 'How long does an AI agent keep access to Bilis?',
+            'a' => 'An access token for the Bilis MCP server lasts one day. The client can renew it for up to thirty days after it was last issued, so an agent in regular use stays connected and one left unused has to be approved again. Every new connection shows a consent screen.',
+        ],
+    ];
+@endphp
+
 <x-layouts.marketing
     title="MCP for your agent"
     description="Connect Claude, Cursor or any MCP client to Bilis in one line. Your agent reads the logs, traces and metrics of the app it edits — read-only, over OAuth."
-    current="features"
+    current="mcp"
 >
+    <x-public.json-ld :nodes="[StructuredData::breadcrumbs([
+        ['name' => config('app.name'), 'url' => StructuredData::url()],
+        ['name' => 'Features', 'url' => StructuredData::url(route('features', absolute: false))],
+        ['name' => 'MCP server', 'url' => StructuredData::url(route('features.mcp', absolute: false))],
+    ])]" />
+
     {{-- The page for the reader who already debugs through an agent.
 
          Same grammar as /features — mono section labels, hairline dividers,
@@ -135,8 +172,9 @@ claude mcp add --transport http bilis <span class="text-severity-debug">https://
                     </p>
 
                     <p class="mt-4 text-sm leading-relaxed text-muted-foreground">
-                        And the data stays where it was: your instance answers the questions, so the
-                        logs never travel anywhere they were not already.
+                        Your instance runs the queries, and only the lines and spans the agent asks for
+                        reach it. From there they go to whichever model your client uses, so choose that
+                        with the same care.
                     </p>
                 </div>
 
@@ -200,6 +238,18 @@ claude mcp add --transport http bilis <span class="text-severity-debug">https://
             </p>
         </div>
     </section>
+
+    {{-- 04 — Questions --}}
+    <div class="border-t border-border">
+    <div id="questions"
+         class="mx-auto max-w-content scroll-mt-20 px-6 py-16 sm:py-20">
+        @include('marketing.partials.section-label', ['number' => '04', 'label' => 'Questions'])
+
+        <x-public.faq :entries="$faq"
+                      heading="Questions about connecting an agent"
+                      class="mt-4" />
+    </div>
+    </div>
 
     {{-- Close --}}
     <section class="border-t border-border">

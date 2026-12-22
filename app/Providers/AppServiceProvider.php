@@ -13,6 +13,7 @@ use App\Models\Passport\Client;
 use App\Models\Project;
 use App\Models\ProjectApiKey;
 use App\Models\ProjectRepository;
+use App\Models\StatusPage;
 use App\Models\Team;
 use App\Models\UptimeCheck;
 use App\Services\Autofix\LocalRunDriver;
@@ -134,6 +135,17 @@ class AppServiceProvider extends ServiceProvider
             return UptimeCheck::query()
                 ->whereKey((int) $id)
                 ->whereHas('project.team', fn ($query) => $query->where('slug', is_string($teamSlug) ? $teamSlug : null))
+                ->firstOrFail();
+        });
+
+        Route::bind('statusPage', function (string $id, RouteElement $route): StatusPage {
+            $teamSlug = $route->parameter('current_team');
+
+            abort_unless(ctype_digit($id), 404);
+
+            return StatusPage::query()
+                ->whereKey((int) $id)
+                ->whereHas('team', fn ($query) => $query->where('slug', is_string($teamSlug) ? $teamSlug : null))
                 ->firstOrFail();
         });
 

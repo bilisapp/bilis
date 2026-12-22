@@ -1,0 +1,16 @@
+{
+  "kind": "feature",
+  "label": "Issues",
+  "title": "Forty-eight errors. One problem.",
+  "line": "Repeats of the same exception become one issue, with its stack and what led up to it.",
+  "plate": "shoal",
+  "facts": [
+    "resources/docs/reference/alerting.md",
+    ".ai/rules/issues.md"
+  ],
+  "formats": [
+    "feature-card",
+    "link-preview",
+    "social-post"
+  ]
+}

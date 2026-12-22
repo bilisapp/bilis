@@ -8,6 +8,8 @@ use App\Http\Middleware\HandleEnvelopeCors;
 use App\Http\Middleware\HandleFontPreference;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\ServeStatusPageDomain;
+use App\Http\Middleware\SetPublicLocale;
 use App\Http\Middleware\SetTeamUrlDefaults;
 use App\Http\Middleware\TrustProxies;
 use App\Http\Middleware\VerifyAyosSignature;
@@ -17,6 +19,8 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+
+require_once __DIR__.'/../app/Services/Localization/helpers.php';
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -40,6 +44,9 @@ return Application::configure(basePath: dirname(__DIR__))
                 | Request::HEADER_X_FORWARDED_PROTO,
         );
 
+        // After TrustProxies, which decides what the host is.
+        $middleware->append(ServeStatusPageDomain::class);
+
         $middleware->encryptCookies(except: ['appearance', 'font', 'sidebar_state']);
 
         $middleware->web(append: [
@@ -58,6 +65,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'project.api-key' => AuthenticateProjectApiKey::class,
             'probe.token' => AuthenticateProbeToken::class,
+            'public.locale' => SetPublicLocale::class,
             'project.public-key' => AuthenticatePublicKey::class,
             'envelope.cors' => HandleEnvelopeCors::class,
             'ayos.signature' => VerifyAyosSignature::class,

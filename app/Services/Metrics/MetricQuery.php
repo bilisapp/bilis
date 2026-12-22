@@ -947,6 +947,65 @@ class MetricQuery
     }
 
     /**
+     * How long several uptime checks took to answer, per bucket — what a
+     * public status page draws. Successful runs only, every region averaged.
+     *
+     * Read by project and check together, like every uptime read: a check id
+     * can be forged through a project key, so a row counts only under the
+     * project that owns the check.
+     *
+     * @param  array<int, string>  $projectByCheck  check id => its project id
+     * @return array<int, array<int, float>>|null check id => bucket start => ms; null when the store did not answer
+     */
+    public function uptimeTrace(array $projectByCheck, int $interval, Carbon $from, Carbon $to): ?array
+    {
+        if ($projectByCheck === []) {
+            return [];
+        }
+
+        $rows = $this->select(
+            "SELECT ProjectId,
+                Attributes['uptime.check_id'] AS CheckId,
+                toUnixTimestamp(toStartOfInterval(TimeUnix, toIntervalSecond({interval:UInt32}))) AS Bucket,
+                avg(Value) AS Ms
+            FROM ".self::TABLES['gauge']."
+            WHERE ProjectId IN {projectIds:Array(String)}
+              AND MetricName = {metric:String}
+              AND ServiceName = {service:String}
+              AND TimeUnix >= {from:DateTime('UTC')} AND TimeUnix <= {to:DateTime('UTC')}
+              AND Attributes['uptime.check_id'] IN {checkIds:Array(String)}
+              AND Attributes['uptime.result'] = 'up'
+            GROUP BY ProjectId, CheckId, Bucket
+            ORDER BY CheckId, Bucket",
+            [
+                'projectIds' => self::arrayParameter(array_values(array_unique($projectByCheck))),
+                'checkIds' => self::arrayParameter(array_map('strval', array_keys($projectByCheck))),
+                'metric' => 'httpcheck.duration',
+                'service' => 'uptime',
+                'from' => self::formatTime($from),
+                'to' => self::formatTime($to),
+                'interval' => $interval,
+            ],
+        );
+
+        if ($rows === null) {
+            return null;
+        }
+
+        $trace = [];
+
+        foreach ($rows as $row) {
+            $checkId = (int) ($row['CheckId'] ?? 0);
+
+            if (($projectByCheck[$checkId] ?? null) === (string) ($row['ProjectId'] ?? '') && is_numeric($row['Ms'] ?? null)) {
+                $trace[$checkId][(int) ($row['Bucket'] ?? 0)] = (float) $row['Ms'];
+            }
+        }
+
+        return $trace;
+    }
+
+    /**
      * What {@see UPTIME_CHECK_RUNS} binds.
      *
      * @param  list<string>  $projectIds

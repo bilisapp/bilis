@@ -3,8 +3,10 @@
     :description="$page->description ?? 'Documentation for Bilis — self-hosted logs, traces and metrics.'"
     :sections="$sections"
     :current="$page"
-    :toc="$rendered->tableOfContents"
+    :toc="$toc"
 >
+    <x-public.json-ld :nodes="$structuredData" />
+
     <article class="max-w-3xl">
         <header>
             <div class="flex items-start justify-between gap-4">
@@ -17,8 +19,16 @@
 
             <h1 class="mt-2 text-3xl font-semibold tracking-tight">{{ $page->title }}</h1>
 
-            @if ($page->description)
-                <p class="mt-3 text-base leading-relaxed text-muted-foreground">{{ $page->description }}</p>
+            {{-- The short answer when the page has one; the description is then
+                 for the meta tags only, or the two would say it twice. --}}
+            @if ($lead = $page->answer ?? $page->description)
+                <p class="mt-3 text-base leading-relaxed text-muted-foreground">{{ $lead }}</p>
+            @endif
+
+            @if ($page->updated)
+                <p class="mt-3 text-xs text-muted-foreground">
+                    Updated <time datetime="{{ $page->updated->toDateString() }}">{{ $page->updated->format('j M Y') }}</time>
+                </p>
             @endif
         </header>
 
@@ -30,6 +40,10 @@
         <div class="docs-prose mt-10">
             {!! $rendered->html !!}
         </div>
+
+        <x-public.faq :entries="$page->faq"
+                      :heading="$rendered::FAQ_HEADING"
+                      class="mt-12" />
 
         @if ($neighbours['previous'] || $neighbours['next'])
             <nav class="mt-16 flex flex-col gap-3 border-t border-border pt-8 sm:flex-row sm:justify-between">

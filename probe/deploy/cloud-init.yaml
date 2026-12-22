@@ -1,0 +1,112 @@
+#cloud-config
+#
+# Turns a fresh Ubuntu server (22.04 or later, amd64 or arm64) into a Bilis uptime probe.
+#
+#   1. On Bilis:  php artisan uptime:probe-token eu-1 eu-west
+#   2. Add the entry it prints to BILIS_UPTIME_PROBES and redeploy Bilis.
+#   3. Set BILIS_URL and BILIS_PROBE_TOKEN below, and paste this file as the server's user data.
+#
+# One token per server: never boot two probes from the same copy. The filled-in copy is a
+# secret, so do not commit it.
+#
+# On the server:
+#   cloud-init status --wait --long     did setup finish, and did the probe reach Bilis?
+#   journalctl -u bilis-probe -f        logs
+#   curl -s 127.0.0.1:8080/healthz      health
+#   systemctl restart bilis-probe       update to the newest image
+
+package_update: true
+package_upgrade: true
+package_reboot_if_required: true
+
+packages:
+  - ca-certificates
+  - curl
+  - docker.io
+  - ufw
+  - unattended-upgrades
+
+write_files:
+  # Read by `docker run --env-file`: plain KEY=value, no quotes.
+  - path: /etc/bilis-probe/probe.env
+    owner: root:root
+    permissions: '0600'
+    content: |
+      BILIS_URL=https://bilis.app
+      BILIS_PROBE_TOKEN=REPLACE_ME
+      BILIS_PROBE_HEALTH_ADDR=127.0.0.1:8080
+
+  - path: /etc/systemd/system/bilis-probe.service
+    owner: root:root
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=Bilis uptime probe
+      Documentation=https://bilis.app/docs
+      Requires=docker.service
+      After=docker.service network-online.target
+      Wants=network-online.target
+      StartLimitIntervalSec=0
+
+      [Service]
+      # Pin a version here (e.g. :1.2.3) to stop restarts from updating the probe.
+      Environment=IMAGE=ghcr.io/bilisapp/bilis-probe:latest
+      # "-": a registry outage must not stop a probe that already has an image.
+      ExecStartPre=-/usr/bin/docker pull --quiet ${IMAGE}
+      ExecStartPre=-/usr/bin/docker rm --force bilis-probe
+      # Host network: Docker's default bridge has no IPv6, so IPv6 targets would look down.
+      ExecStart=/usr/bin/docker run --rm --name bilis-probe \
+        --network host \
+        --env-file /etc/bilis-probe/probe.env \
+        --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --ulimit nofile=65536:65536 \
+        --log-driver none \
+        ${IMAGE}
+      # The probe flushes buffered runs within 10 s of SIGTERM.
+      ExecStop=/usr/bin/docker stop -t 15 bilis-probe
+      TimeoutStartSec=300
+      TimeoutStopSec=30
+      Restart=always
+      RestartSec=5
+
+      [Install]
+      WantedBy=multi-user.target
+
+  - path: /usr/local/sbin/bilis-probe-setup
+    owner: root:root
+    permissions: '0755'
+    content: |
+      #!/bin/sh
+      set -eu
+
+      if grep -q '^BILIS_PROBE_TOKEN=REPLACE_ME$' /etc/bilis-probe/probe.env; then
+        echo 'bilis-probe: set BILIS_PROBE_TOKEN in /etc/bilis-probe/probe.env, then run bilis-probe-setup' >&2
+        exit 1
+      fi
+
+      # The probe only makes outbound connections; SSH is the one way in.
+      ufw default deny incoming
+      ufw default allow outgoing
+      ufw limit 22/tcp
+      ufw --force enable
+
+      systemctl daemon-reload
+      systemctl enable bilis-probe.service
+      systemctl restart bilis-probe.service
+
+      # /healthz answers 200 only once Bilis has accepted the token and sent the targets.
+      tries=0
+      until curl -fsS --max-time 5 -o /dev/null http://127.0.0.1:8080/healthz 2>/dev/null; do
+        tries=$((tries + 1))
+        if [ "$tries" -ge 60 ]; then
+          echo 'bilis-probe: no config from Bilis after 2 minutes; is the token in BILIS_UPTIME_PROBES?' >&2
+          journalctl -u bilis-probe --no-pager -n 20 >&2
+          exit 1
+        fi
+        sleep 2
+      done
+
+      echo 'bilis-probe: running and connected to Bilis'
+
+runcmd:
+  - [/usr/local/sbin/bilis-probe-setup]

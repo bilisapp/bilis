@@ -1,8 +1,36 @@
+@php
+    use App\Services\Seo\StructuredData;
+
+    $faq = [
+        [
+            'q' => 'How do I get more than the Bilis Free plan includes?',
+            'a' => 'Write to us through the Bilis contact form with the topic "More than the Free plan". Say roughly how many services you send from, how much data you send and how long you need to keep it, and we reply with a proposal. There is no checkout, and nothing is charged until you agree a plan.',
+        ],
+        [
+            'q' => 'How quickly does Bilis answer a message?',
+            'a' => 'A person usually answers a message to Bilis within a working day, from '.config('legal.contact.general').'. If nothing has arrived by then, check your spam folder before writing again. For a bug, including the exact error and the steps that led to it gets you a useful answer sooner.',
+        ],
+        [
+            'q' => 'How do I report a security problem in Bilis?',
+            'a' => 'Email '.config('legal.contact.security').' and describe the problem and how to reproduce it. Please do not open a public GitHub issue for a security problem. The disclosure policy is in the SECURITY.md file of the Bilis repository.',
+        ],
+        [
+            'q' => 'Do I need to contact Bilis before self-hosting it?',
+            'a' => 'No. You can install Bilis on your own server without a bilis.app account, a licence key or a conversation. The FSL-1.1-ALv2 licence covers internal use, including in a company. Contact us first if you want to offer Bilis to others as a commercial product or hosted service, which the licence does not allow.',
+        ],
+    ];
+@endphp
+
 <x-layouts.marketing
     title="Contact"
     description="Ask about a Team plan, report something broken, or just ask a question. A form and an email address — no chat widget, no JavaScript."
     current="contact"
 >
+    <x-public.json-ld :nodes="[StructuredData::breadcrumbs([
+        ['name' => config('app.name'), 'url' => StructuredData::url()],
+        ['name' => 'Contact', 'url' => StructuredData::url(route('contact.show', absolute: false))],
+    ])]" />
+
     {{-- The commercial surface, such as it is.
 
          There is no checkout, so this page is where "I need more than Free"
@@ -200,4 +228,15 @@
             </ul>
         </div>
     </section>
+
+    <div class="border-t border-border bg-card">
+        <div id="questions"
+             class="mx-auto max-w-content scroll-mt-20 px-6 py-16 sm:py-20">
+            @include('marketing.partials.section-label', ['number' => '03', 'label' => 'Questions'])
+
+            <x-public.faq :entries="$faq"
+                          heading="Before you write"
+                          class="mt-4" />
+        </div>
+    </div>
 </x-layouts.marketing>

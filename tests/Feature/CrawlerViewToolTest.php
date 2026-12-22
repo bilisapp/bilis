@@ -62,11 +62,22 @@ it('shows what is in the html of a server-rendered page', function () {
         ->assertSee('[image: A chart]')
         ->assertSee('Organization, WebPage')
         ->assertSee('1 of 2 images have no alt attribute.')
-        ->assertSee('1 links have no real href', false)
+        ->assertSee('1 link has no real href (empty, # or javascript:), so a crawler cannot follow it.')
         ->assertDontSee('window.x');
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://example.com/pricing'
         && str_contains($request->header('User-Agent')[0], 'Googlebot'));
+});
+
+it('shows a labelled example without fetching anything', function () {
+    get(route('tools.crawler-view'))
+        ->assertOk()
+        ->assertSee('data-test="crawler-example"', false)
+        ->assertSee('data-test="crawler-verdict-client"', false)
+        ->assertSee('Nothing was fetched for this.')
+        ->assertDontSee('Fetched in');
+
+    Http::assertNothingSent();
 });
 
 it('calls out a page that only renders with javascript', function () {
@@ -130,7 +141,7 @@ it('refuses a redirect into a private network', function () {
 
     get(route('tools.crawler-view', ['url' => 'https://example.com/']))
         ->assertOk()
-        ->assertSee('It redirects somewhere that is not fetched', false);
+        ->assertSee('It redirects somewhere that is not fetched: that address points into a private or reserved network, which is not fetched.');
 
     Http::assertSentCount(1);
 });

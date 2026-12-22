@@ -1,0 +1,14 @@
+{
+  "kind": "creature",
+  "label": "Field guide to production",
+  "title": "The Retry Storm",
+  "line": "It was slow, so everyone asked again. At once.",
+  "ask": "Did requests go up right after checkout got slow?",
+  "plate": "gulls",
+  "formats": [
+    "social-post",
+    "link-preview",
+    "sticker",
+    "blog-cover"
+  ]
+}

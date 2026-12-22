@@ -1,0 +1,21 @@
+{
+  "kind": "feature",
+  "label": "Status pages",
+  "title": "Tell customers before they ask.",
+  "line": "Publish the checks you choose, under names your customers know.",
+  "plate": "lighthouse",
+  "facts": [
+    "resources/docs/reference/uptime.md"
+  ],
+  "formats": [
+    "feature-card",
+    "link-preview",
+    "social-post",
+    "release-note"
+  ],
+  "overrides": {
+    "release-note": {
+      "title": "Status pages are here"
+    }
+  }
+}

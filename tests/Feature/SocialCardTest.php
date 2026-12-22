@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Illuminate\Support\Carbon;
+
 use function Pest\Laravel\get;
 
 it('renders a complete social card on a marketing page', function () {
@@ -43,6 +45,22 @@ it('gives the card the same title and description the page already carries', fun
     expect(html($response))->toContain('<title>'.$title.'</title>')
         ->toContain('<meta property="og:title" content="'.$title.'">')
         ->toContain('<meta name="twitter:title" content="'.$title.'">');
+});
+
+it('calls a page with a date an article', function () {
+    $card = fn (array $dates): string => preg_replace('/\s+/', ' ', view('components.social-meta', [
+        'title' => 'A post',
+        'description' => 'About something.',
+        ...$dates,
+    ])->render()) ?? '';
+
+    expect($card(['publishedAt' => Carbon::parse('2026-08-27'), 'modifiedAt' => '2026-09-01']))
+        ->toContain('<meta property="og:type" content="article">')
+        ->toContain('<meta property="article:published_time" content="2026-08-27T00:00:00+00:00">')
+        ->toContain('<meta property="article:modified_time" content="2026-09-01">');
+
+    expect($card([]))->toContain('<meta property="og:type" content="website">')
+        ->not->toContain('article:');
 });
 
 it('states the card URLs absolutely, as every crawler requires', function () {

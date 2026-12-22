@@ -2,13 +2,23 @@
 title: Alerting
 description: Threshold rules over logs, traces and metrics, with Prometheus-style pending, firing and resolved states, delivered by email, Slack or a signed webhook.
 order: 3
+answer: Bilis alerting checks threshold rules against your logs, traces and metrics every 1, 5 or 15 minutes and sends one message when a rule starts firing and one when it resolves. Messages go to email, Slack or a signed webhook. Every team starts with recommended rules, and channels can also announce new issues and failed uptime checks.
+faq:
+    - q: How do I get an alert when my application's errors spike?
+      a: Send your logs to Bilis and the Error spike rule is set up for you. It fires when a service logs more than three times its usual worst ten minutes, with at least 20 errors. You can edit its threshold, or build a rule of your own.
+    - q: What does pending mean for an alert rule?
+      a: Pending means the condition is true but has not been true for long enough. The rule's for setting decides how long that is. If the condition clears first, the alert goes back to inactive and nobody is notified. If it lasts, the alert fires and a message is sent.
+    - q: Can Bilis send alerts to PagerDuty or another on-call tool?
+      a: Not natively. Bilis sends email, Slack messages and signed webhooks in the Standard Webhooks format, and has no on-call schedules or escalation of its own. To reach an on-call tool, point a webhook channel at an endpoint that turns the payload into what that tool expects.
+    - q: How do I get alerted when a service stops sending data?
+      a: Set the rule's no-data option to fire. A series that reported before and then goes silent counts as true. For logs or spans you can also alert on a count below one, since an empty window counts as zero when the rule is not grouped.
+    - q: How do I know if alerting itself has stopped working?
+      a: Point an external monitor at /health/alerting on your Bilis instance. It answers 200 while rules are being evaluated and 503 when no evaluation has run for more than three minutes. It needs no login and returns only the evaluation loop's status.
 ---
 
-An alert rule watches one number from your telemetry and tells you, once, when
-it crosses a line — and once more when it comes back. Rules live on the
-**Alerts** page of your team. They are evaluated on a schedule by querying the
-data Bilis already stores, so creating a rule never slows ingest down, and a
-service that goes completely silent can still be noticed.
+Rules live on the **Alerts** page of your team. They query the data Bilis already
+stores, so creating a rule never slows ingest down, and a service that goes
+completely silent can still be noticed.
 
 ## Default alerts
 
@@ -377,7 +387,9 @@ Two limits come from how issues are watched:
 A channel can also opt in to **uptime events** (a second switch on the
 channel): a message when an [uptime check](/docs/reference/uptime) goes
 **down**, when it **recovers**, and when its TLS certificate is about to
-**expire** (14 and 3 days out, once each per certificate). Like issue events
+**expire** (14 and 3 days out, once each per certificate). The
+[uptime calculator](/tools/uptime-calculator) shows how much downtime an uptime
+target allows. Like issue events
 they go to every enabled channel of the team with the switch on, never to a
 rule's channels, and each is sent once.
 

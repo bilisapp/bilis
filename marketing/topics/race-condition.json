@@ -1,0 +1,19 @@
+{
+  "kind": "creature",
+  "label": "Field guide to production",
+  "title": "The Race Condition",
+  "line": "Fails one time in fifty. Never on your machine.",
+  "ask": "Find requests that touched order 4182 at the same moment.",
+  "plate": "crabs",
+  "formats": [
+    "social-post",
+    "link-preview",
+    "sticker",
+    "blog-cover"
+  ],
+  "overrides": {
+    "sticker": {
+      "title": "Mine. No, mine."
+    }
+  }
+}

@@ -2,9 +2,12 @@
 
 namespace App\Services\Markdown;
 
+use App\Services\Localization\PublicPages;
 use League\CommonMark\Environment\Environment;
 use League\CommonMark\Extension\CommonMark\CommonMarkCoreExtension;
 use League\CommonMark\Extension\CommonMark\Node\Block\Heading;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Image;
+use League\CommonMark\Extension\CommonMark\Node\Inline\Link;
 use League\CommonMark\Extension\GithubFlavoredMarkdownExtension;
 use League\CommonMark\Extension\HeadingPermalink\HeadingPermalink;
 use League\CommonMark\Extension\HeadingPermalink\HeadingPermalinkExtension;
@@ -26,6 +29,9 @@ use League\CommonMark\Renderer\HtmlRenderer;
  *
  * Raw HTML is stripped rather than passed through: the content is ours, but
  * it has no reason to carry markup the design system cannot style.
+ *
+ * Translated content writes its internal links with the English path, and they
+ * are pointed here at the same page in the content's language where one exists.
  */
 class MarkdownRenderer
 {
@@ -36,11 +42,34 @@ class MarkdownRenderer
      */
     private const TOC_LEVELS = [2, 3];
 
-    private readonly MarkdownParser $parser;
+    /**
+     * One environment per locale, because the permalink title is configuration.
+     *
+     * @var array<string, array{parser: MarkdownParser, renderer: HtmlRenderer}>
+     */
+    private array $engines = [];
 
-    private readonly HtmlRenderer $renderer;
+    /**
+     * Render a markdown body written in `$locale`.
+     */
+    public function render(string $markdown, string $locale = 'en'): RenderedMarkdown
+    {
+        ['parser' => $parser, 'renderer' => $renderer] = $this->engines[$locale] ??= $this->engine($locale);
 
-    public function __construct()
+        $document = $parser->parse($markdown);
+        $this->prepareImages($document);
+        $this->localizeLinks($document, $locale);
+
+        return new RenderedMarkdown(
+            html: (string) $renderer->renderDocument($document),
+            tableOfContents: $this->tableOfContents($document),
+        );
+    }
+
+    /**
+     * @return array{parser: MarkdownParser, renderer: HtmlRenderer}
+     */
+    private function engine(string $locale): array
     {
         $environment = new Environment([
             'html_input' => 'strip',
@@ -50,7 +79,7 @@ class MarkdownRenderer
                 'id_prefix' => '',
                 'fragment_prefix' => '',
                 'insert' => 'after',
-                'title' => 'Permalink to this section',
+                'title' => (string) trans('public/chrome.permalink', locale: $locale),
                 'symbol' => '#',
                 'aria_hidden' => true,
             ],
@@ -60,21 +89,81 @@ class MarkdownRenderer
         $environment->addExtension(new GithubFlavoredMarkdownExtension);
         $environment->addExtension(new HeadingPermalinkExtension);
 
-        $this->parser = new MarkdownParser($environment);
-        $this->renderer = new HtmlRenderer($environment);
+        return ['parser' => new MarkdownParser($environment), 'renderer' => new HtmlRenderer($environment)];
+    }
+
+    private function localizeLinks(Document $document, string $locale): void
+    {
+        $pages = app(PublicPages::class);
+
+        foreach ($document->iterator() as $node) {
+            if (! $node instanceof Link) {
+                continue;
+            }
+
+            ['url' => $url, 'hreflang' => $hreflang] = $pages->localize($node->getUrl(), $locale);
+
+            $node->setUrl($url);
+
+            if ($hreflang !== null) {
+                $node->data->set('attributes/hreflang', $hreflang);
+            }
+        }
     }
 
     /**
-     * Render a markdown body.
+     * Load images lazily, and reserve their space when we can measure them.
      */
-    public function render(string $markdown): RenderedMarkdown
+    private function prepareImages(Document $document): void
     {
-        $document = $this->parser->parse($markdown);
+        foreach ($document->iterator() as $node) {
+            if (! $node instanceof Image) {
+                continue;
+            }
 
-        return new RenderedMarkdown(
-            html: (string) $this->renderer->renderDocument($document),
-            tableOfContents: $this->tableOfContents($document),
-        );
+            $node->data->set('attributes/loading', 'lazy');
+            $node->data->set('attributes/decoding', 'async');
+
+            $dimensions = $this->dimensions($node->getUrl());
+
+            if ($dimensions !== null) {
+                $node->data->set('attributes/width', (string) $dimensions['width']);
+                $node->data->set('attributes/height', (string) $dimensions['height']);
+            }
+        }
+    }
+
+    /**
+     * The intrinsic size of a root-relative image that is really a file under
+     * `public/`. Anything else — remote, missing, outside the directory once
+     * `..` and links are resolved, or not a raster image — is left unmeasured.
+     *
+     * @return array{width: int, height: int}|null
+     */
+    private function dimensions(string $url): ?array
+    {
+        if (! str_starts_with($url, '/') || str_starts_with($url, '//')) {
+            return null;
+        }
+
+        $path = rawurldecode((string) preg_replace('/[?#].*$/s', '', $url));
+        $root = realpath(public_path());
+
+        if ($root === false || str_contains($path, "\0")) {
+            return null;
+        }
+
+        $file = realpath($root.$path);
+
+        if ($file === false || ! str_starts_with($file, $root.DIRECTORY_SEPARATOR) || ! is_file($file)) {
+            return null;
+        }
+
+        $size = @getimagesize($file);
+
+        return $size === false || $size[0] === 0 || $size[1] === 0
+            ? null
+            : ['width' => $size[0], 'height' => $size[1]];
     }
 
     /**

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/bilis-dark.png">
-    <img src="public/bilis.png" alt="Bilis" width="640">
+    <source media="(prefers-color-scheme: dark)" srcset="public/bilis-dark.webp">
+    <img src="public/bilis.webp" alt="Bilis" width="640">
   </picture>
 </p>
 
@@ -25,8 +25,8 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="public/screenshot-logs-dark.png">
-    <img src="public/screenshot-logs-light.png" alt="The Bilis log viewer: time range, project, service and severity filters above a live-tailing stream of severity-coloured log lines" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="public/screenshot-logs-dark.webp">
+    <img src="public/screenshot-logs-light.webp" alt="The Bilis log viewer: time range, project, service and severity filters above a live-tailing stream of severity-coloured log lines" width="820">
   </picture>
 </p>
 

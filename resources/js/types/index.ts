@@ -7,6 +7,7 @@ export * from './metrics';
 export * from './navigation';
 export * from './plans';
 export * from './projects';
+export * from './statusPages';
 export * from './teams';
 export * from './traces';
 export * from './ui';

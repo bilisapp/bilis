@@ -21,13 +21,7 @@ use Throwable;
  */
 final class TimestampConversion
 {
-    public const UNITS = [
-        'auto' => 'Detect',
-        's' => 'Seconds',
-        'ms' => 'Milliseconds',
-        'us' => 'Microseconds',
-        'ns' => 'Nanoseconds',
-    ];
+    public const UNITS = ['auto', 's', 'ms', 'us', 'ns'];
 
     private const NANOS_PER_UNIT = [
         's' => 1_000_000_000,
@@ -50,7 +44,7 @@ final class TimestampConversion
     public static function from(string $input, string $unit = 'auto', string $timezone = 'UTC', ?int $nowNanoseconds = null): self
     {
         $input = trim($input);
-        $unit = array_key_exists($unit, self::UNITS) ? $unit : 'auto';
+        $unit = in_array($unit, self::UNITS, true) ? $unit : 'auto';
         $zone = self::zone($timezone);
 
         if ($input === '') {
@@ -64,10 +58,23 @@ final class TimestampConversion
         }
 
         if (preg_match('/^-\d/', $numeric) === 1) {
-            return new self($input, null, null, 'Negative timestamps are before 1970; OTLP time fields are unsigned and cannot hold them.', $zone);
+            return new self($input, null, null, ToolText::line('timestamp.errors.negative'), $zone);
         }
 
         return self::fromDate($input, $zone);
+    }
+
+    /**
+     * The unit picker's options, labelled.
+     *
+     * @return array<string, string>
+     */
+    public static function units(): array
+    {
+        return array_combine(self::UNITS, array_map(
+            fn (string $unit): string => ToolText::line("timestamp.units.{$unit}"),
+            self::UNITS,
+        ));
     }
 
     public function isValid(): bool
@@ -165,7 +172,7 @@ final class TimestampConversion
         $limit = intdiv(PHP_INT_MAX, $perUnit);
 
         if (strlen($whole) > 19 || (int) $whole > $limit || ($whole !== '0' && (string) (int) $whole !== $whole)) {
-            return new self($input, null, $unit, 'That is past 2262-04-11, the last instant a 64-bit nanosecond timestamp can hold.', $zone);
+            return new self($input, null, $unit, ToolText::line('timestamp.errors.past_limit'), $zone);
         }
 
         // Digits beyond the unit's nanosecond resolution are dropped, never rounded up.
@@ -175,7 +182,7 @@ final class TimestampConversion
         $nanoseconds = (int) $whole * $perUnit;
 
         if ($fractionNanos > PHP_INT_MAX - $nanoseconds) {
-            return new self($input, null, $unit, 'That is past 2262-04-11, the last instant a 64-bit nanosecond timestamp can hold.', $zone);
+            return new self($input, null, $unit, ToolText::line('timestamp.errors.past_limit'), $zone);
         }
 
         return new self($input, $nanoseconds + $fractionNanos, $unit, null, $zone);
@@ -187,17 +194,17 @@ final class TimestampConversion
             // A date written without an offset is read in the chosen zone.
             $moment = CarbonImmutable::parse($input, $zone);
         } catch (Throwable) {
-            return new self($input, null, null, 'That is neither a number nor a date we can read. Try 1700000000, 1700000000123 or 2026-10-09T14:30:00Z.', $zone);
+            return new self($input, null, null, ToolText::line('timestamp.errors.unreadable'), $zone);
         }
 
         $seconds = $moment->getTimestamp();
 
         if ($seconds < 0) {
-            return new self($input, null, 'date', 'Dates before 1970 cannot be written as an OTLP timestamp, which is unsigned.', $zone);
+            return new self($input, null, 'date', ToolText::line('timestamp.errors.before_epoch'), $zone);
         }
 
         if ($seconds > intdiv(PHP_INT_MAX, 1_000_000_000)) {
-            return new self($input, null, 'date', 'That is past 2262-04-11, the last instant a 64-bit nanosecond timestamp can hold.', $zone);
+            return new self($input, null, 'date', ToolText::line('timestamp.errors.past_limit'), $zone);
         }
 
         $nanoseconds = $seconds * 1_000_000_000 + (int) $moment->format('u') * 1_000 + self::subMicroDigits($input);

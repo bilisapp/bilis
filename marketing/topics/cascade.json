@@ -1,0 +1,14 @@
+{
+  "kind": "creature",
+  "label": "Field guide to production",
+  "title": "The Cascade",
+  "line": "One small timeout, and then everything.",
+  "ask": "Which service failed first?",
+  "plate": "food-chain",
+  "formats": [
+    "social-post",
+    "link-preview",
+    "sticker",
+    "blog-cover"
+  ]
+}

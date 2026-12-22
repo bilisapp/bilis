@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Plans\PlanLimits;
 use App\Services\Tools\LogVolumeEstimate;
 use Illuminate\View\View;
 
@@ -19,9 +20,10 @@ class CompareController extends Controller
      */
     private const EXAMPLE_RATES = [50, 1_000, 10_000];
 
-    public function datadog(): View
+    public function datadog(PlanLimits $limits): View
     {
         return view('marketing.compare.datadog', [
+            'retentionDays' => $limits->retentionDays(),
             'examples' => array_map(
                 fn (int $rate): LogVolumeEstimate => LogVolumeEstimate::fromInput(['eps' => $rate]),
                 self::EXAMPLE_RATES,

@@ -1,0 +1,51 @@
+{
+  "link-preview": {
+    "size": [
+      1200,
+      630
+    ],
+    "use": "The picture a shared link shows (og:image)."
+  },
+  "social-post": {
+    "size": [
+      1080,
+      1350
+    ],
+    "use": "One picture for a feed, 4:5."
+  },
+  "blog-cover": {
+    "size": [
+      1600,
+      800
+    ],
+    "use": "Top of a blog or docs article."
+  },
+  "feature-card": {
+    "size": [
+      1400,
+      1280
+    ],
+    "use": "One feature, one idea."
+  },
+  "release-note": {
+    "size": [
+      1600,
+      444
+    ],
+    "use": "A strip above a changelog entry or in an email."
+  },
+  "readme-banner": {
+    "size": [
+      1600,
+      480
+    ],
+    "use": "Top of a GitHub README. No drawing, the logo on ink."
+  },
+  "sticker": {
+    "size": [
+      1000,
+      1000
+    ],
+    "use": "A round sticker, transparent outside the circle."
+  }
+}

@@ -5,6 +5,8 @@ namespace App\Services\Docs;
 use App\Services\Markdown\FrontMatter;
 use App\Services\Markdown\MarkdownRenderer;
 use App\Services\Markdown\RenderedMarkdown;
+use App\Services\Seo\StructuredData;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use SplFileInfo;
@@ -47,9 +49,9 @@ class DocsRepository
          * rehydrated per request.
          */
 
-        /** @var array<int, array<string, mixed>> $sections */
+        /** @var array<int, array{slug: string, title: string, order: int, pages: array<int, array{section: string, slug: string, title: string, description: ?string, order: int, path: string, answer: ?string, faq: list<array{q: string, a: string}>, updated: ?string}>}> $sections */
         $sections = Cache::remember(
-            'docs:nav:'.$this->signature(),
+            'docs:nav:v2:'.$this->signature(),
             self::CACHE_TTL_SECONDS,
             fn (): array => array_map(
                 fn (DocsSection $section): array => [
@@ -64,6 +66,9 @@ class DocsRepository
                             'description' => $page->description,
                             'order' => $page->order,
                             'path' => $page->path,
+                            'answer' => $page->answer,
+                            'faq' => $page->faq,
+                            'updated' => $page->updated?->toDateString(),
                         ],
                         $section->pages,
                     ),
@@ -85,6 +90,9 @@ class DocsRepository
                         description: $page['description'] !== null ? (string) $page['description'] : null,
                         order: (int) $page['order'],
                         path: (string) $page['path'],
+                        answer: $page['answer'] !== null ? (string) $page['answer'] : null,
+                        faq: $page['faq'],
+                        updated: $page['updated'] !== null ? Carbon::parse((string) $page['updated']) : null,
                     ),
                     $section['pages'],
                 ),
@@ -159,7 +167,7 @@ class DocsRepository
      */
     public function render(DocsPage $page): RenderedMarkdown
     {
-        $key = 'docs:page:'.md5($page->path.':'.(File::lastModified($page->path) ?: 0));
+        $key = 'docs:page:v2:'.md5($page->path.':'.(File::lastModified($page->path) ?: 0));
 
         /*
          * Cached as a plain array — the database cache store refuses to
@@ -183,7 +191,8 @@ class DocsRepository
 
     /**
      * The page as portable markdown: a title, the description, the canonical
-     * URL, then the body with its front matter block removed.
+     * URL, the short answer, the body with its front matter block removed,
+     * then the questions — everything the HTML page says.
      *
      * This is what the "Copy as Markdown" button copies and what
      * `/docs/{section}/{page}.md` serves, so a page can be pasted into an
@@ -200,10 +209,25 @@ class DocsRepository
             $header[] = '';
         }
 
-        $header[] = 'Source: '.$page->url();
+        $header[] = 'Source: '.StructuredData::canonical($page->url());
         $header[] = '';
 
-        return implode("\n", $header)."\n".$body."\n";
+        if ($page->answer !== null) {
+            $header[] = $page->answer;
+            $header[] = '';
+        }
+
+        $markdown = implode("\n", $header)."\n".$body."\n";
+
+        if ($page->faq !== []) {
+            $markdown .= "\n## ".RenderedMarkdown::FAQ_HEADING."\n";
+
+            foreach ($page->faq as $entry) {
+                $markdown .= "\n### {$entry['q']}\n\n{$entry['a']}\n";
+            }
+        }
+
+        return $markdown;
     }
 
     /**
@@ -251,7 +275,7 @@ class DocsRepository
             }
 
             $slug = $file->getBasename('.md');
-            $attributes = $this->attributes($file->getPathname());
+            ['attributes' => $attributes, 'faq' => $faq] = FrontMatter::parse(File::get($file->getPathname()));
 
             $pages[] = new DocsPage(
                 section: $section,
@@ -260,6 +284,9 @@ class DocsRepository
                 description: $attributes['description'] ?? null,
                 order: (int) ($attributes['order'] ?? 999),
                 path: $file->getPathname(),
+                answer: $attributes['answer'] ?? null,
+                faq: $faq,
+                updated: isset($attributes['updated']) ? Carbon::parse($attributes['updated']) : null,
             );
         }
 

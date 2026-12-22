@@ -1,0 +1,19 @@
+{
+  "kind": "creature",
+  "label": "Field guide to production",
+  "title": "The Slow Query",
+  "line": "Fine with a thousand rows. Then you got customers.",
+  "ask": "Which part of search got slower this month?",
+  "plate": "turtle",
+  "formats": [
+    "social-post",
+    "link-preview",
+    "sticker",
+    "blog-cover"
+  ],
+  "overrides": {
+    "sticker": {
+      "title": "SELECT *"
+    }
+  }
+}

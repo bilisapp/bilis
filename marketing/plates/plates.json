@@ -1,0 +1,79 @@
+{
+  "style": "Style: fine 19th-century natural-history ink engraving with crisp hatching lines, hand-tinted with only four watercolour inks: deep navy #1f3a5f, teal #45bfa6, golden yellow #f3c440, crimson #d8394a. Background: plain flat warm cream #f3f0e7, completely even, no border, no frame, no stains, generous empty margin. Absolutely no text, letters, numbers, labels or signature.",
+  "plates": {
+    "anchovy": {
+      "means": "Bilis itself: the logo drawn life-size. The three stripes are logs, traces and metrics.",
+      "ratio": "16:9",
+      "subject": "a single small slender silver-navy anchovy swimming fast to the right, in side view, trailing three clean parallel speed stripes from its tail: golden yellow on top, teal in the middle, crimson at the bottom. Wide composition, fish right of centre.",
+      "drawn": "2026-12-22",
+      "bleed": "left"
+    },
+    "pufferfish": {
+      "means": "Something that keeps growing: a memory leak, a full disk, an alert before it is too late.",
+      "ratio": "1:1",
+      "subject": "a natural-history field-guide plate of a pufferfish, comically over-inflated and still swelling, side view, single specimen centred with generous empty margin.",
+      "drawn": "2026-12-22",
+      "note": "The first test. It was drawn with a slightly earlier wording of the style: \"four flat watercolour inks\", \"cream paper\", \"no texture stains\"."
+    },
+    "shoal": {
+      "means": "The same thing over and over: N+1 queries, one exception repeated.",
+      "ratio": "1:1",
+      "subject": "one larger herring followed by a long orderly curving queue of about thirty tiny identical fish, each one the same as the last.",
+      "drawn": "2026-12-22"
+    },
+    "flounder": {
+      "means": "Hidden in plain sight: the log line that was there all along, a silent failure.",
+      "ratio": "1:1",
+      "subject": "a flatfish (flounder) almost perfectly camouflaged against pale pebbly sand, only its two bright suspicious eyes and faint outline giving it away.",
+      "drawn": "2026-12-22"
+    },
+    "crabs": {
+      "means": "Two of anything wanting one thing: race conditions, locks.",
+      "ratio": "1:1",
+      "subject": "two crabs facing each other, each with a claw on the same single golden spiral shell, tugging at it, neither letting go.",
+      "drawn": "2026-12-22"
+    },
+    "turtle": {
+      "means": "Slow, and old enough to have grown barnacles: slow queries, slow requests.",
+      "ratio": "1:1",
+      "subject": "a very old, very slow sea turtle with barnacles and seaweed growing on its shell, side view, swimming patiently.",
+      "drawn": "2026-12-22"
+    },
+    "food-chain": {
+      "means": "One failure swallowed by the next: cascades, timeouts.",
+      "ratio": "1:1",
+      "subject": "a small fish about to be swallowed by a medium fish, which is about to be swallowed by a large fish, all three in a row in side view, all with startled eyes.",
+      "drawn": "2026-12-22"
+    },
+    "terns": {
+      "means": "Watchers who have to agree: uptime checks from several regions.",
+      "ratio": "16:9",
+      "subject": "three seabirds (terns) each standing on its own separate wooden post rising from calm water, spaced apart, all three staring intently at one small sailing boat in the far right; two birds have beaks open calling, one is quiet. Wide composition with empty sky above.",
+      "drawn": "2026-12-22"
+    },
+    "seahorses": {
+      "means": "A living bar chart: metrics.",
+      "ratio": "1:1",
+      "subject": "five seahorses side by side in a row, all upright and facing left, each one clearly taller than the one before it from left to right, evenly spaced, tails resting on the same level line.",
+      "drawn": "2026-12-22"
+    },
+    "lighthouse": {
+      "means": "Telling everyone at sea what is going on: status pages.",
+      "ratio": "1:1",
+      "subject": "a small striped lighthouse on a rocky islet with a few gentle waves, seen from the side, its lamp glowing golden, one seagull resting on the rocks.",
+      "drawn": "2026-12-22"
+    },
+    "wrasse": {
+      "means": "Something small that fixes something big while it holds still: Autofix.",
+      "ratio": "1:1",
+      "subject": "a tiny bright cleaner wrasse fish carefully tending the side of a much larger calm grouper, which holds still with a contented expression, both in side view.",
+      "drawn": "2026-12-22"
+    },
+    "gulls": {
+      "means": "Everyone asking again at once: retry storms, stampedes.",
+      "ratio": "1:1",
+      "subject": "about fifteen identical seagulls in a dense flock, all diving at the same moment from the upper left toward one single small startled fish at the lower right, side view, every gull with its beak open.",
+      "drawn": "2026-12-22"
+    }
+  }
+}

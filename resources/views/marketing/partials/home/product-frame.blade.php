@@ -6,35 +6,38 @@
      Sparkline bars are plain divs on a shared scale (8 events = full height),
      so the column compares honestly, exactly as BarSparkline does in the app. --}}
 @php
+    $t = fn (string $key, array $replace = []): string => __("public/home.frame.{$key}", $replace);
     $issues = [
-        ['type' => 'PaymentDeclinedError', 'message' => 'Card ending 4242 was declined by the issuer', 'origin' => 'checkout.js:11 chargeCard()', 'events' => 8, 'seen' => '8m ago', 'regressed' => true, 'series' => [0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 3, 8]],
-        ['type' => 'TypeError', 'message' => "Cannot read properties of undefined (reading 'grand')", 'origin' => 'cart.js:8 cartSummary()', 'events' => 7, 'seen' => '12m ago', 'regressed' => false, 'series' => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 5]],
-        ['type' => 'Error', 'message' => 'Failed to load product recommendations', 'origin' => 'recommendations.js:11', 'events' => 4, 'seen' => '12m ago', 'regressed' => false, 'series' => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3]],
-        ['type' => 'RangeError', 'message' => 'Invalid array length', 'origin' => 'recommendations.js:24 estimateShipping()', 'events' => 2, 'seen' => '13m ago', 'regressed' => false, 'series' => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]],
+        ['type' => 'PaymentDeclinedError', 'message' => 'Card ending 4242 was declined by the issuer', 'origin' => 'checkout.js:11 chargeCard()', 'events' => 8, 'seen' => 8, 'regressed' => true, 'series' => [0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 3, 8]],
+        ['type' => 'TypeError', 'message' => "Cannot read properties of undefined (reading 'grand')", 'origin' => 'cart.js:8 cartSummary()', 'events' => 7, 'seen' => 12, 'regressed' => false, 'series' => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 5]],
+        ['type' => 'Error', 'message' => 'Failed to load product recommendations', 'origin' => 'recommendations.js:11', 'events' => 4, 'seen' => 12, 'regressed' => false, 'series' => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3]],
+        ['type' => 'RangeError', 'message' => 'Invalid array length', 'origin' => 'recommendations.js:24 estimateShipping()', 'events' => 2, 'seen' => 13, 'regressed' => false, 'series' => [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]],
     ];
 @endphp
 
 <div class="flex overflow-hidden rounded-xl bg-sidebar shadow-[0_40px_80px_-20px_rgb(0_0_0/0.35)] ring-1 ring-border dark:shadow-[0_40px_80px_-20px_rgb(0_0_0/0.6)]"
      data-product-frame
-     aria-label="The Bilis issues page"
+     aria-label="{{ $t('label') }}"
      role="img">
     {{-- The rail, as the app draws it. --}}
     <div class="hidden w-48 shrink-0 flex-col gap-4 p-3 text-xs text-sidebar-foreground md:flex" aria-hidden="true">
         <x-marketing.logo-mark class="ml-1.5 h-5 w-auto self-start" />
-        <span class="px-2 py-1.5">Dashboard</span>
+        <span class="px-2 py-1.5">{{ $t('nav.dashboard') }}</span>
         <div class="flex flex-col gap-0.5">
-            <span class="px-2 pb-1 text-[10px] font-semibold tracking-[0.12em] uppercase opacity-80">Explore</span>
-            <span class="px-2 py-1.5">Logs</span>
-            <span class="px-2 py-1.5">Traces</span>
-            <span class="px-2 py-1.5">Metrics</span>
+            <span class="px-2 pb-1 text-[10px] font-semibold tracking-[0.12em] uppercase opacity-80">{{ $t('nav.explore') }}</span>
+            <span class="px-2 py-1.5">{{ $t('nav.logs') }}</span>
+            <span class="px-2 py-1.5">{{ $t('nav.traces') }}</span>
+            <span class="px-2 py-1.5">{{ $t('nav.metrics') }}</span>
         </div>
         <div class="flex flex-col gap-0.5">
-            <span class="px-2 pb-1 text-[10px] font-semibold tracking-[0.12em] uppercase opacity-80">Triage</span>
+            <span class="px-2 pb-1 text-[10px] font-semibold tracking-[0.12em] uppercase opacity-80">{{ $t('nav.triage') }}</span>
             <span class="flex items-center justify-between rounded-md bg-card px-2 py-1.5 font-medium text-foreground ring-1 ring-border">
-                Issues
+                {{ $t('nav.issues') }}
                 <span class="flex items-center gap-1 rounded bg-muted px-1.5 font-mono text-[10px]"><span class="size-1.5 rounded-full bg-severity-error"></span>5</span>
             </span>
-            <span class="px-2 py-1.5">Autofix</span>
+            <span class="px-2 py-1.5">{{ $t('nav.alerts') }}</span>
+            <span class="px-2 py-1.5">{{ $t('nav.uptime') }}</span>
+            <span class="px-2 py-1.5">{{ $t('nav.autofix') }}</span>
         </div>
     </div>
 
@@ -43,21 +46,21 @@
         <div class="flex flex-wrap items-end justify-between gap-4 px-5 pt-6 pb-4 sm:px-7">
             <div class="flex flex-col gap-1.5">
                 <span class="eyebrow">storefront-web / production</span>
-                <span class="text-2xl leading-7 font-semibold tracking-tight">Issues</span>
-                <span class="text-xs text-muted-foreground"><span class="font-medium text-foreground">5 unresolved</span> · last 7 days · <span class="font-medium text-severity-error">1 regressed</span></span>
+                <span class="text-2xl leading-7 font-semibold tracking-tight">{{ $t('nav.issues') }}</span>
+                <span class="text-xs text-muted-foreground">{!! $t('summary', ['strong' => 'font-medium text-foreground', 'alarm' => 'font-medium text-severity-error']) !!}</span>
             </div>
             <div class="hidden gap-0.5 rounded-lg bg-muted p-[3px] text-label font-medium text-muted-foreground sm:flex" aria-hidden="true">
-                <span class="rounded-md bg-card px-2.5 py-1 text-foreground ring-1 ring-border">Unresolved</span>
-                <span class="px-2.5 py-1">Resolved</span>
-                <span class="px-2.5 py-1">All</span>
+                <span class="rounded-md bg-card px-2.5 py-1 text-foreground ring-1 ring-border">{{ $t('unresolved') }}</span>
+                <span class="px-2.5 py-1">{{ $t('resolved') }}</span>
+                <span class="px-2.5 py-1">{{ $t('all') }}</span>
             </div>
         </div>
 
         <div class="column-header flex items-center gap-5 border-y border-border px-5 py-2 sm:px-7">
-            <span class="flex-1">Issue</span>
-            <span class="hidden w-28 sm:block">Last 7 days</span>
-            <span class="w-12 text-right">Events</span>
-            <span class="hidden w-20 text-right whitespace-nowrap sm:block">Last seen</span>
+            <span class="flex-1">{{ $t('issue') }}</span>
+            <span class="hidden w-28 sm:block">{{ $t('last_7_days') }}</span>
+            <span class="w-12 text-right">{{ $t('events') }}</span>
+            <span class="hidden w-20 text-right whitespace-nowrap sm:block">{{ $t('last_seen') }}</span>
         </div>
 
         @foreach ($issues as $issue)
@@ -71,7 +74,7 @@
                 <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                     <div class="flex items-center gap-2">
                         <span class="truncate font-mono text-xs font-semibold">{{ $issue['type'] }}</span>
-                        <x-ui.badge :variant="$issue['regressed'] ? 'alarm' : 'neutral'" class="h-4 px-1.5 text-[10px]">{{ $issue['regressed'] ? 'Regressed' : 'New' }}</x-ui.badge>
+                        <x-ui.badge :variant="$issue['regressed'] ? 'alarm' : 'neutral'" class="h-4 px-1.5 text-[10px]">{{ $issue['regressed'] ? $t('regressed') : $t('new') }}</x-ui.badge>
                     </div>
                     <span class="truncate text-xs text-foreground/80">{{ $issue['message'] }}</span>
                     <span class="truncate font-mono text-[11px] text-muted-foreground">{{ $issue['origin'] }} · storefront-web</span>
@@ -83,7 +86,7 @@
                     @endforeach
                 </div>
                 <span class="w-12 text-right font-mono text-xs font-medium tabular-nums">{{ $issue['events'] }}</span>
-                <span class="hidden w-20 text-right text-xs sm:block">{{ $issue['seen'] }}</span>
+                <span class="hidden w-20 text-right text-xs sm:block">{{ $t('seen', ['minutes' => $issue['seen']]) }}</span>
             </div>
         @endforeach
     </div>

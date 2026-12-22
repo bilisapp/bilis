@@ -15,6 +15,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DocsApiKeyController;
 use App\Http\Controllers\DocsController;
 use App\Http\Controllers\FeaturesController;
+use App\Http\Controllers\GlossaryController;
 use App\Http\Controllers\InstallScriptController;
 use App\Http\Controllers\IssuesController;
 use App\Http\Controllers\LogsController;
@@ -26,8 +27,12 @@ use App\Http\Controllers\ProjectApiKeyController;
 use App\Http\Controllers\ProjectBrowserOriginController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectRepositoryController;
+use App\Http\Controllers\PublicStatusPageController;
 use App\Http\Controllers\Settings\GitHubInstallationController;
 use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\StatusPageDomainController;
+use App\Http\Controllers\StatusPagesController;
+use App\Http\Controllers\StatusPageUpdatesController;
 use App\Http\Controllers\StyleguideController;
 use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Controllers\ToolsController;
@@ -36,7 +41,40 @@ use App\Http\Controllers\UptimeController;
 use App\Http\Controllers\UptimeHealthController;
 use App\Http\Controllers\Webhooks\GitHubWebhookController;
 use App\Http\Middleware\EnsureTeamMembership;
+use App\Http\Middleware\HandleAppearance;
+use App\Http\Middleware\HandleFontPreference;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\SetTeamUrlDefaults;
+use App\Services\Localization\PublicPages;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
+
+/*
+ * The files read by crawlers, feed readers and agents: the same bytes for
+ * everyone, so they carry no session or cookies and may be cached by anyone.
+ * `SecurityHeaders` stays, which is why the classes are named here instead of
+ * dropping the whole `web` group. A page's HTML must never join them: it
+ * holds a per-response CSP nonce and a header that depends on who is signed in.
+ */
+$stateful = [
+    EncryptCookies::class,
+    AddQueuedCookiesToResponse::class,
+    StartSession::class,
+    ShareErrorsFromSession::class,
+    PreventRequestForgery::class,
+    HandleAppearance::class,
+    HandleFontPreference::class,
+    HandleInertiaRequests::class,
+    AddLinkHeadersForPreloadedAssets::class,
+    SetTeamUrlDefaults::class,
+];
+
+$publicCache = 'cache.headers:public;max_age=3600;etag';
 
 /*
  * The GitHub App's webhook. It lives here rather than in `routes/api.php`
@@ -66,65 +104,120 @@ Route::get('health/uptime', UptimeHealthController::class)
     ->withoutMiddleware('web')
     ->name('health.uptime');
 
-Route::view('/', 'marketing.home')->name('home');
-Route::view('terms', 'marketing.terms')->name('terms');
-Route::view('privacy', 'marketing.privacy')->name('privacy');
+/*
+ * The public pages that exist in more than one language. Registered once for
+ * English at the root and once under every other locale's prefix, where each
+ * name gains the locale: `pricing` and `es.pricing`. The prefixes are literal
+ * on purpose: `App\Rules\TeamName` reserves a route's first segment only when
+ * it is not a parameter. Which page is translated is config/locales.php's
+ * answer, and one that is not is a 404. Link to these with `public_route()`.
+ */
+$localizedPages = function () use ($stateful, $publicCache): void {
+    Route::view('/', 'marketing.home')->name('home');
+    Route::get('pricing', PricingController::class)->name('pricing');
+
+    /*
+     * The blog, rendered from `resources/blog/*.md`. Posts ship with the app.
+     */
+    Route::get('blog', [BlogController::class, 'index'])->name('blog.index');
+    Route::get('blog/feed.xml', [BlogController::class, 'feed'])
+        ->withoutMiddleware($stateful)
+        ->middleware($publicCache)
+        ->name('blog.feed');
+    Route::get('blog/{post}', [BlogController::class, 'show'])->name('blog.show');
+
+    /*
+     * Free tools for people working with logs and traces. Plain GET forms
+     * computed on the server, so each one reads without JavaScript and every
+     * result is a link. `tools` is a reserved team name (`App\Rules\TeamName`).
+     */
+    Route::prefix('tools')->name('tools.')->controller(ToolsController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('log-cost-calculator', 'logCost')->name('log-cost');
+        Route::get('log-levels', 'logLevels')->name('log-levels');
+        Route::get('traceparent', 'traceparent')->name('traceparent');
+        Route::get('timestamp-converter', 'timestamp')->name('timestamp');
+        Route::get('crawler-view', 'crawlerView')->name('crawler-view');
+        Route::get('uptime-calculator', 'uptime')->name('uptime');
+        Route::get('otel-collector-config', 'collectorConfig')->name('collector-config');
+        Route::get('percentile-calculator', 'percentile')->name('percentile');
+    });
+
+    /*
+     * The glossary, rendered from `resources/glossary/*.md`: one term per page.
+     * `glossary` is a reserved team name through the route prefix.
+     */
+    Route::get('glossary', [GlossaryController::class, 'index'])->name('glossary.index');
+    Route::get('glossary/{term}', [GlossaryController::class, 'show'])->name('glossary.show');
+};
+
+// The locale of every page that is only in English, whatever APP_LOCALE says.
+$english = 'public.locale:'.PublicPages::default();
+
+Route::middleware($english)->group($localizedPages);
+
+foreach (PublicPages::prefixed() as $locale) {
+    Route::prefix($locale)
+        ->name("{$locale}.")
+        ->middleware("public.locale:{$locale}")
+        ->group($localizedPages);
+}
+
+Route::view('terms', 'marketing.terms')->middleware($english)->name('terms');
+Route::view('privacy', 'marketing.privacy')->middleware($english)->name('privacy');
 
 /*
- * Pricing and the form that stands in for a checkout. There is no self-serve
- * billing: the Free plan needs no purchase and anything larger is a
- * conversation, so `contact` is the whole commercial surface. Both slugs are
- * already reserved team names (`App\Rules\TeamName`).
+ * The form that stands in for a checkout. There is no self-serve billing: the
+ * Free plan needs no purchase and anything larger is a conversation, so
+ * `contact` is the whole commercial surface. The slug is already a reserved
+ * team name (`App\Rules\TeamName`).
  */
-Route::get('pricing', PricingController::class)->name('pricing');
-Route::get('contact', [ContactController::class, 'show'])->name('contact.show');
+Route::get('contact', [ContactController::class, 'show'])->middleware($english)->name('contact.show');
 Route::post('contact', [ContactController::class, 'store'])
-    ->middleware('throttle:5,10')
+    ->middleware([$english, 'throttle:5,10'])
     ->name('contact.store');
 
 /**
  * Public documentation, rendered from `resources/docs/{section}/{page}.md`.
  * Blade only — these pages must read without JavaScript and be indexable.
  */
-Route::get('features', FeaturesController::class)->name('features');
+Route::get('features', FeaturesController::class)->middleware($english)->name('features');
 
 /*
  * The MCP page. It lives under /features because `/mcp` is the server itself —
  * `routes/ai.php` claims that URI, and it is registered before this file.
  */
-Route::view('features/mcp', 'marketing.mcp')->name('features.mcp');
+Route::view('features/mcp', 'marketing.mcp')->middleware($english)->name('features.mcp');
 
 /*
- * The blog, rendered from `resources/blog/*.md`. Posts ship with the app.
+ * Customers' public status pages (specs/status-pages.md). They stand on their
+ * own: no session, no cookies, nothing about who is signed in, so the same
+ * pages can later be answered on a customer's own domain. `status` is a
+ * reserved team name (`App\Rules\TeamName`).
  */
-Route::get('blog', [BlogController::class, 'index'])->name('blog.index');
-Route::get('blog/feed.xml', [BlogController::class, 'feed'])->name('blog.feed');
-Route::get('blog/{post}', [BlogController::class, 'show'])->name('blog.show');
-
-/*
- * Free tools for people working with logs and traces. Plain GET forms
- * computed on the server, so each one reads without JavaScript and every
- * result is a link. `tools` is a reserved team name (`App\Rules\TeamName`).
- */
-Route::prefix('tools')->name('tools.')->controller(ToolsController::class)->group(function () {
-    Route::get('/', 'index')->name('index');
-    Route::get('log-cost-calculator', 'logCost')->name('log-cost');
-    Route::get('log-levels', 'logLevels')->name('log-levels');
-    Route::get('traceparent', 'traceparent')->name('traceparent');
-    Route::get('timestamp-converter', 'timestamp')->name('timestamp');
-    Route::get('crawler-view', 'crawlerView')->name('crawler-view');
-});
+Route::withoutMiddleware($stateful)
+    ->controller(PublicStatusPageController::class)
+    ->group(function () {
+        Route::get('status/{slug}', 'show')->name('status.show');
+        Route::get('status/{slug}/feed.xml', 'feed')->name('status.feed');
+    });
 
 /*
  * Head-to-head comparisons, one named product per page. `compare` is a
  * reserved team name through the route prefix.
  */
-Route::get('compare/datadog', [CompareController::class, 'datadog'])->name('compare.datadog');
+Route::get('compare/datadog', [CompareController::class, 'datadog'])->middleware($english)->name('compare.datadog');
 
-Route::get('sitemap.xml', [SitemapController::class, 'sitemap'])->name('sitemap');
-Route::get('robots.txt', [SitemapController::class, 'robots'])->name('robots');
+Route::withoutMiddleware($stateful)
+    ->middleware([$english, $publicCache])
+    ->controller(SitemapController::class)
+    ->group(function () {
+        Route::get('sitemap.xml', 'sitemap')->name('sitemap');
+        Route::get('robots.txt', 'robots')->name('robots');
+        Route::get('llms.txt', 'llms')->name('llms');
+    });
 
-Route::get('docs', [DocsController::class, 'index'])->name('docs.index');
+Route::get('docs', [DocsController::class, 'index'])->middleware($english)->name('docs.index');
 
 /*
  * The raw markdown of a page, for the "Copy as Markdown" button and for
@@ -133,9 +226,11 @@ Route::get('docs', [DocsController::class, 'index'])->name('docs.index');
  */
 Route::get('docs/{section}/{page}.md', [DocsController::class, 'markdown'])
     ->where(['section' => '[A-Za-z0-9-]+', 'page' => '[A-Za-z0-9-]+'])
+    ->withoutMiddleware($stateful)
+    ->middleware([$english, $publicCache])
     ->name('docs.markdown');
 
-Route::get('docs/{section}/{page}', [DocsController::class, 'show'])->name('docs.show');
+Route::get('docs/{section}/{page}', [DocsController::class, 'show'])->middleware($english)->name('docs.show');
 
 /*
  * Issue a project API key from a documentation page, so the placeholders in
@@ -154,6 +249,7 @@ Route::post('docs/api-key', DocsApiKeyController::class)
  * Public by design: it holds no secret, and the key is passed on the command line.
  */
 Route::get('install.sh', InstallScriptController::class)
+    ->withoutMiddleware($stateful)
     ->middleware('throttle:60,1')
     ->name('install-script');
 
@@ -260,6 +356,28 @@ Route::prefix('{current_team}')
         Route::delete('uptime/{uptimeCheck}', [UptimeController::class, 'destroy'])->name('uptime.destroy');
         Route::post('uptime/{uptimeCheck}/toggle', [UptimeController::class, 'toggle'])->name('uptime.toggle');
         Route::post('uptime/{uptimeCheck}/mute', [UptimeController::class, 'mute'])->name('uptime.mute');
+
+        /*
+         * Public status pages, managed (specs/status-pages.md). `{statusPage}`
+         * is an id bound through the team; `preview` is the public page as its
+         * team sees it before publishing.
+         */
+        Route::get('status-pages', [StatusPagesController::class, 'index'])->name('status-pages.index');
+        Route::get('status-pages/create', [StatusPagesController::class, 'create'])->name('status-pages.create');
+        Route::post('status-pages', [StatusPagesController::class, 'store'])->name('status-pages.store');
+        Route::get('status-pages/{statusPage}/edit', [StatusPagesController::class, 'edit'])->name('status-pages.edit');
+        Route::get('status-pages/{statusPage}/preview', [StatusPagesController::class, 'preview'])->name('status-pages.preview');
+        Route::put('status-pages/{statusPage}', [StatusPagesController::class, 'update'])->name('status-pages.update');
+        Route::delete('status-pages/{statusPage}', [StatusPagesController::class, 'destroy'])->name('status-pages.destroy');
+        Route::put('status-pages/{statusPage}/domain', [StatusPageDomainController::class, 'store'])->name('status-pages.domain.store');
+        Route::post('status-pages/{statusPage}/domain/check', [StatusPageDomainController::class, 'check'])
+            ->middleware('throttle:10,1')
+            ->name('status-pages.domain.check');
+        Route::delete('status-pages/{statusPage}/domain', [StatusPageDomainController::class, 'destroy'])->name('status-pages.domain.destroy');
+        Route::post('status-pages/{statusPage}/updates', [StatusPageUpdatesController::class, 'store'])->name('status-pages.updates.store');
+        Route::delete('status-pages/{statusPage}/updates/{update}', [StatusPageUpdatesController::class, 'destroy'])
+            ->whereNumber('update')
+            ->name('status-pages.updates.destroy');
 
         Route::get('metrics', [MetricsController::class, 'index'])->name('metrics.index');
         Route::get('metrics/hosts', [MetricsController::class, 'hosts'])->name('metrics.hosts');
@@ -381,7 +499,7 @@ Route::middleware('guest')->group(function () {
  * visitor and paints after JavaScript, which is acceptable for a component
  * reference and is not a licence for any other public page to do the same.
  */
-Route::get('styleguide', StyleguideController::class)->name('styleguide');
+Route::get('styleguide', StyleguideController::class)->middleware($english)->name('styleguide');
 
 Route::middleware(['auth'])->group(function () {
     Route::post('invitations/{invitation}/accept', [TeamInvitationController::class, 'accept'])->name('invitations.accept');

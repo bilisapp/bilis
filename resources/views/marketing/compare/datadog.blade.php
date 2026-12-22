@@ -1,47 +1,70 @@
 @php
+    use App\Services\Seo\StructuredData;
+
     /** @var list<\App\Services\Tools\LogVolumeEstimate> $examples */
+    /** @var int $retentionDays */
 
     $money = fn (float $value): string => '$'.number_format($value, $value < 100 ? 2 : 0);
     $gigabytes = fn (float $value): string => $value >= 1000
         ? number_format($value / 1000, 1).' TB'
         : number_format($value, $value < 10 ? 1 : 0).' GB';
 
+    /* The day the prices and the vendor facts below were last read on Datadog's own pages. */
+    $checkedOn = '21 December 2026';
+    $priced = $examples[1];
+    $ingestPrice = '$'.number_format($priced->ingestPricePerGb, 2);
+    $indexPrice = '$'.number_format($priced->indexPricePerMillion, 2);
+    $bytesOnDisk = number_format($priced->averageEventBytes / $priced->compressionRatio);
+
     $rows = [
-        ['Where it runs', 'On your own server, or the hosted Free plan at bilis.app.', 'Datadog\'s cloud only; the Agent runs on your hosts and ships to it.'],
-        ['How log pricing works', 'Self-hosted: whatever the server costs. No per-GB or per-event line.', 'Per GB ingested plus per million events indexed, by retention period.'],
-        ['Signals', 'Logs, traces and metrics.', 'Logs, APM traces, metrics, and much more: RUM, synthetics, security, profiling.'],
-        ['How data gets in', 'OpenTelemetry over HTTP (JSON or protobuf), a Monolog channel, a one-line Linux agent.', 'The Datadog Agent and its integrations; OpenTelemetry is accepted too.'],
-        ['Storage you can query', 'OpenTelemetry\'s own table layout in ClickHouse — readable with plain SQL.', 'A proprietary store, read through Datadog\'s UI and API.'],
-        ['AI agents', 'Built-in MCP server: read-only, OAuth with a consent screen, queries run on your box.', 'An MCP server too, reading data held in Datadog\'s cloud.'],
-        ['Alerting', 'Not yet — keep whatever pages you today.', 'Mature monitors, notifications and on-call integrations.'],
-        ['Dashboards', 'A built-in overview, curated host charts, and team dashboards of saved metric charts; no log or trace cards.', 'A full dashboard builder.'],
-        ['Scale', 'One node, no replication. Sized for one team\'s services.', 'Built for very large fleets.'],
-        ['Source', 'Source-available under FSL-1.1-ALv2; each release becomes Apache 2.0 after two years.', 'Closed source.'],
+        ['Where it runs', 'Your own server, or the hosted Free plan at bilis.app.', 'Datadog\'s cloud. A bring-your-own-cloud option exists for logs.'],
+        ['What logs cost', 'Self-hosted: the server. No per-GB or per-event charge.', "{$ingestPrice} per GB ingested, plus {$indexPrice} per million events indexed for {$priced->retentionDays} days."],
+        ['Signals', 'Logs, traces, metrics, and exceptions grouped into issues.', 'Logs, traces, metrics and errors, plus real-user monitoring, security, profiling and more.'],
+        ['Alerting', 'Rules over logs, traces and metrics, sent to email, Slack or a signed webhook. No on-call or escalation.', 'Monitors and notifications, with a separate On-Call product priced per seat.'],
+        ['Uptime', 'HTTP(S) checks every one or five minutes, with assertions and certificate expiry. No browser tests.', 'API, browser and mobile app tests, priced per test run.'],
+        ['Dashboards', 'A built-in overview, host charts, and team dashboards of metric charts only.', 'A full dashboard builder.'],
+        ['AI agents', 'Built-in MCP server with eleven read-only tools; it runs on your server.', 'An MCP server hosted by Datadog, with tools that read and tools that write.'],
+        ['How data gets in', 'OpenTelemetry over HTTP, plain JSON, Sentry SDKs, a one-line Linux agent. No gRPC.', 'The Datadog Agent and its integrations; OpenTelemetry is accepted too.'],
+        ['Storage', 'OpenTelemetry\'s table layout in ClickHouse, readable with plain SQL.', 'Read through Datadog\'s UI and API.'],
+        ['Scale', 'One node, no replication.', 'Built for very large fleets.'],
+        ['Licence', 'Source-available (FSL-1.1-ALv2); each release becomes Apache 2.0 after two years.', 'A commercial service.'],
     ];
 
     $faq = [
-        ['Is Bilis open source?', 'It is source-available under the Functional Source License (FSL-1.1-ALv2): you can read, run and modify it, self-hosting included, and each release converts to Apache 2.0 two years after it ships. It is not an OSI-approved licence until that conversion, so we do not call it open source.'],
-        ['Can I run Bilis and Datadog side by side?', 'Yes. An OpenTelemetry Collector can export the same logs, traces and metrics to both, so you can compare them on real traffic before moving anything.'],
-        ['Does Bilis replace all of Datadog?', 'No. It covers logs, traces and metrics for a team\'s own services. If you rely on Datadog for alerting, real-user monitoring, synthetics or security products, Bilis does not replace those today.'],
-        ['How much disk does self-hosting take?', 'Raw log volume × retention ÷ compression. Columnar storage commonly compresses logs 5–15×; the calculator works it out for your rate.'],
-    ];
-
-    $structuredData = [
-        '@context' => 'https://schema.org',
-        '@type' => 'FAQPage',
-        'mainEntity' => array_map(fn (array $item): array => [
-            '@type' => 'Question',
-            'name' => $item[0],
-            'acceptedAnswer' => ['@type' => 'Answer', 'text' => $item[1]],
-        ], $faq),
+        [
+            'q' => 'What is a self-hosted alternative to Datadog?',
+            'a' => 'Bilis is a self-hosted alternative to Datadog for logs, traces and metrics. It runs on one server you control, accepts OpenTelemetry over HTTP, and includes issues, alerts, uptime checks and an MCP server for coding agents. It does not replace Datadog\'s real-user monitoring, browser tests, security products or on-call scheduling.',
+        ],
+        [
+            'q' => 'How much does Datadog charge for logs?',
+            'a' => "Datadog's list price for Log Management is {$ingestPrice} per GB ingested plus {$indexPrice} per million events indexed with {$priced->retentionDays}-day retention, billed annually, as checked on {$checkedOn}. At ".number_format($priced->eventsPerSecond).' events a second of '.number_format($priced->averageEventBytes).' bytes each, that is about '.$money($priced->costPerMonth()).' a month before any discount.',
+        ],
+        [
+            'q' => 'Is Bilis open source?',
+            'a' => 'Bilis is source-available under the Functional Source License (FSL-1.1-ALv2): you can read, run and modify it, self-hosting included, and each release converts to Apache 2.0 two years after it ships. Until that conversion the licence is not OSI-approved, so we do not call it open source.',
+        ],
+        [
+            'q' => 'Can I run Bilis and Datadog side by side?',
+            'a' => 'Yes. An OpenTelemetry Collector can export the same logs, traces and metrics to Bilis and Datadog at once, so you can compare the two on real traffic before moving anything. Datadog keeps charging for what it receives while both are running.',
+        ],
+        [
+            'q' => 'Does Bilis replace all of Datadog?',
+            'a' => 'No. Bilis covers logs, traces, metrics, grouped exceptions, threshold alerts and HTTP uptime checks for a team\'s own services. If you rely on Datadog for on-call schedules, real-user monitoring, browser tests, security products or a large replicated fleet, Bilis does not replace those.',
+        ],
+        [
+            'q' => 'How much disk space do self-hosted logs take?',
+            'a' => 'For Bilis, plan on roughly 80–120 bytes per log line after compression. At 100 lines a second and 30-day retention, that is about 26 GB. The real figure depends on how long and how varied your messages are, so measure a day of your own logs before buying a disk.',
+        ],
     ];
 @endphp
 
 <x-layouts.marketing title="Bilis vs Datadog: a self-hosted alternative"
                      description="Bilis vs Datadog for logs, traces and metrics: self-hosted on your own box with no per-GB bill, an MCP server for coding agents, and the honest limits."
                      current="compare">
-    <script type="application/ld+json"
-            nonce="{{ $cspNonce ?? '' }}">{!! json_encode($structuredData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}</script>
+    <x-public.json-ld :nodes="[StructuredData::breadcrumbs([
+        ['name' => config('app.name'), 'url' => StructuredData::url()],
+        ['name' => 'Bilis vs Datadog', 'url' => StructuredData::url(route('compare.datadog', absolute: false))],
+    ])]" />
 
     <section class="mx-auto max-w-content px-6 pt-16 pb-12 sm:pt-20">
         <p class="text-xs font-medium tracking-wide text-muted-foreground uppercase">Bilis vs Datadog</p>
@@ -51,28 +74,29 @@
         </h1>
 
         <p class="mt-5 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Datadog does far more than Bilis, and bills by the gigabyte for it. Bilis does less — logs, traces and
-            metrics for your own services — on a server you own, with no per-GB line, and with an MCP server so your
-            coding agent can read the same data you do. This page is the honest version of that trade.
+            Choose Bilis if you want logs, traces, metrics and alerts for your own services on a server
+            you control, with no per-gigabyte bill. Stay on Datadog if you need on-call schedules, browser
+            tests, real-user monitoring or replication across a large fleet. Bilis runs on one node and does
+            far less; Datadog does more and charges by volume.
         </p>
     </section>
 
-    {{-- 01 — The short answer --}}
+    {{-- 01 — Which to choose --}}
     <section class="border-y border-border bg-card">
         <div class="mx-auto max-w-content px-6 py-16 sm:py-20">
-            @include('marketing.partials.section-label', ['number' => '01', 'label' => 'The short answer'])
+            @include('marketing.partials.section-label', ['number' => '01', 'label' => 'Which to choose'])
 
             <div class="mt-8 grid gap-6 lg:grid-cols-2">
                 @foreach ([
                     ['Choose Bilis when', [
                         'your log bill grows faster than your traffic, and you sample or drop logs to keep it down;',
                         'your logs carry data that should not leave your infrastructure;',
-                        'you want a coding agent reading production telemetry without shipping it to another vendor;',
+                        'you want a coding agent to read production telemetry that you store yourself;',
                         'you already send OpenTelemetry, or are about to.',
                     ]],
                     ['Stay on Datadog when', [
-                        'you need alerting, on-call and dashboards that mix logs, traces and metrics today;',
-                        'you use its other products — real-user monitoring, synthetics, security;',
+                        'you need on-call schedules, escalation, or dashboards that mix logs, traces and metrics;',
+                        'you use its other products — real-user monitoring, browser tests, security;',
                         'you run a large fleet that needs replication and horizontal scale;',
                         'nobody on the team wants to operate a server.',
                     ]],
@@ -129,9 +153,9 @@
             <p class="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
                 At Datadog's published list price for Log Management — ${{ number_format($examples[0]->ingestPricePerGb, 2) }}
                 per ingested GB and ${{ number_format($examples[0]->indexPricePerMillion, 2) }} per million events indexed
-                for {{ $examples[0]->retentionDays }} days, billed annually, as checked on 9 October 2026 — against the disk the
+                for {{ $examples[0]->retentionDays }} days, billed annually, as checked on {{ $checkedOn }} — against the disk the
                 same retention takes self-hosted. {{ $examples[0]->averageEventBytes }}-byte events; negotiated discounts and
-                other retention periods change the left column.
+                other retention periods change the Datadog column.
             </p>
 
             <div class="mt-8 overflow-x-auto rounded-xl border border-border bg-background">
@@ -162,8 +186,9 @@
             </div>
 
             <p class="mt-4 text-sm text-muted-foreground">
-                Self-hosted cost is the server, not the gigabytes — the disk column assumes a {{ $examples[0]->compressionRatio + 0 }}×
-                compression ratio, which you should measure.
+                Self-hosted cost is the server, not the gigabytes. The disk column is arithmetic: raw volume
+                divided by {{ $examples[0]->compressionRatio + 0 }}, or {{ $bytesOnDisk }} bytes a line. Our own sizing guide is
+                more cautious at 80–120 bytes a line, so budget about twice this column until you have measured.
                 <a href="{{ route('tools.log-cost') }}"
                    class="text-foreground underline underline-offset-4">Run your own numbers &rarr;</a>
             </p>
@@ -179,9 +204,9 @@
 
             <ul class="mt-8 divide-y divide-border border-y border-border">
                 @foreach ([
-                    'No alerting yet' => 'It is on the way. Until it lands, keep whatever already pages you.',
+                    'No on-call or escalation' => 'Alerts go to email, Slack or a webhook. Rotas, escalation and acknowledgements need an on-call tool.',
                     'One node' => 'No replication and no cluster. Back the data up to object storage from day one.',
-                    'One retention period' => 'Thirty days by default for logs, spans and metrics, table-wide rather than per project.',
+                    'One retention period' => "{$retentionDays} days by default for logs, spans and metrics, table-wide rather than per project.",
                     'Token search' => 'Whole words, phrases and * wildcards, case-insensitive, over the log body — no regular expressions.',
                     'OTLP over HTTP only' => 'gRPC senders go through an OpenTelemetry Collector, which bridges that hop.',
                 ] as $title => $body)
@@ -237,25 +262,19 @@
         </div>
     </section>
 
-    {{-- 06 — FAQ --}}
-    <section>
-        <div class="mx-auto max-w-content px-6 py-16 sm:py-20">
-            @include('marketing.partials.section-label', ['number' => '06', 'label' => 'Questions'])
+    {{-- 06 — Questions --}}
+    <div id="questions"
+         class="mx-auto max-w-content scroll-mt-20 px-6 py-16 sm:py-20">
+        @include('marketing.partials.section-label', ['number' => '06', 'label' => 'Questions'])
 
-            <dl class="mt-8 divide-y divide-border border-y border-border">
-                @foreach ($faq as [$question, $answer])
-                    <div class="grid gap-1 py-5 sm:grid-cols-[18rem_1fr] sm:gap-6">
-                        <dt class="text-sm font-medium">{{ $question }}</dt>
-                        <dd class="text-sm leading-relaxed text-muted-foreground">{{ $answer }}</dd>
-                    </div>
-                @endforeach
-            </dl>
+        <x-public.faq :entries="$faq"
+                      heading="Questions about Bilis and Datadog"
+                      class="mt-4" />
 
-            <p class="mt-8 max-w-2xl text-xs leading-relaxed text-muted-foreground">
-                Datadog is a trademark of Datadog, Inc. This comparison is ours, made from public information as of
-                October 2026; if something here is out of date, <a href="{{ route('contact.show') }}"
-                class="underline underline-offset-2 hover:text-foreground">tell us</a> and we will fix it.
-            </p>
-        </div>
-    </section>
+        <p class="mt-8 max-w-2xl text-xs leading-relaxed text-muted-foreground">
+            Datadog is a trademark of Datadog, Inc. This comparison is ours, made from Datadog's public pages as
+            read on {{ $checkedOn }}; if something here is out of date, <a href="{{ route('contact.show') }}"
+            class="underline underline-offset-2 hover:text-foreground">tell us</a> and we will fix it.
+        </p>
+    </div>
 </x-layouts.marketing>

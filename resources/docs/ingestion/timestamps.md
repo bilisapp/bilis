@@ -66,7 +66,7 @@ a float or a `DateTime` object, both of which would quietly truncate. What you
 send at nanosecond resolution is what is stored:
 
 ```text
-1756211400123456789  ->  2026-08-26 12:30:00.123456789
+1756211400123456789  ->  2025-08-26 12:30:00.123456789
 ```
 
 Most shippers only have milliseconds, which is fine; the remaining digits are

@@ -328,6 +328,12 @@ class SecurityHeaders
             return null;
         }
 
+        // A customer's domain is not ours to make promises about, least of all
+        // for its subdomains.
+        if ($request->attributes->has(ServeStatusPageDomain::DOMAIN_ATTRIBUTE)) {
+            return null;
+        }
+
         $value = 'max-age='.(int) config('security.hsts.max_age');
 
         if (config('security.hsts.include_subdomains')) {

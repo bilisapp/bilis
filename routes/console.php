@@ -42,6 +42,12 @@ Schedule::command('alerts:provision')->everyFifteenMinutes()->withoutOverlapping
  */
 Schedule::command('uptime:evaluate')->everyMinute()->withoutOverlapping(2)->onOneServer()->runInBackground()->description('Judge uptime checks and record incidents');
 
+/*
+ * Custom domains of public status pages: look for the DNS records of new ones,
+ * notice when https starts working, and re-check the rest hourly.
+ */
+Schedule::command('status-pages:check-domains')->everyMinute()->withoutOverlapping(5)->onOneServer()->runInBackground()->description('Verify custom status page domains');
+
 Schedule::call(function () {
     TeamInvitation::query()
         ->whereNotNull('expires_at')

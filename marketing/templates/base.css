@@ -1,0 +1,11 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; }
+body { --cream: #f3f0e7; --ink: #1d202a; --quiet: #545866; font: 400 32px/1.45 Geist; color: var(--ink); -webkit-font-smoothing: antialiased; }
+.card { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--cream); }
+.ink { background: #111317; color: #eceef2; --quiet: #969cab; }
+h1 { font-weight: 600; line-height: 1.05; letter-spacing: -0.04em; text-wrap: balance; }
+p { color: var(--quiet); text-wrap: pretty; }
+b { font-weight: 600; }
+.plate { position: absolute; object-fit: contain; }
+.logo svg { display: block; width: auto; height: 100%; }
+:empty:not(img, path, svg *) { display: none; }

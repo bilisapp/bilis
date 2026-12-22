@@ -3,9 +3,24 @@ title: Pointing Bilis at itself found four bugs in an afternoon
 description: Instrumenting Bilis with OpenTelemetry so it stores its own traces — and the bugs that only appear when a tracing backend is also a traced app.
 date: 2026-08-31
 author: Samuel Vrablik
+updated: 2026-12-21
+answer: Bilis is a Laravel app that stores OpenTelemetry traces, and it now sends its own spans to itself. Doing so exposed four problems in an afternoon: an authorization header the PHP SDK never url-decodes, protobuf exports answered in JSON, a worker pool that deadlocked on synchronous exports, and one application appearing as two services.
+faq:
+  - q: How do I add OpenTelemetry tracing to Laravel without a PECL extension?
+    a: Use keepsuit/laravel-opentelemetry. It instruments through Laravel's own events and container, so it does not need ext-opentelemetry, and it recognises Octane, Horizon and queue workers. The official open-telemetry/opentelemetry-auto-laravel package does require the extension.
+  - q: Why does my PHP OpenTelemetry exporter get a 401 with a correct key?
+    a: Probably the header encoding. OTEL_EXPORTER_OTLP_HEADERS is meant to be url-encoded, but the PHP SDK did not decode %20 when we tested it, so the server received Bearer%20 and rejected it. With Bilis, send the key as x-bilis-key instead: its value contains no space.
+  - q: How do I stop a tracing backend from tracing its own ingest requests?
+    a: Exclude the path the exporter writes to from HTTP server instrumentation. Otherwise each export creates spans, which are exported, which create more spans. Bilis excludes api/v1/traces for that reason, and its other ingest routes and the health check to avoid noise.
 ---
 
-Bilis stores traces. Bilis is a Laravel application. The obvious thing to do is
+> **Update, 21 December 2026:** this post says metrics are out of scope for Bilis
+> and never will be in it. That turned out to be wrong: since September 2026
+> Bilis stores [OTLP metrics](/docs/ingestion/metrics) too. It still does not
+> export its own metrics to itself by default, which is now a choice rather than
+> a limitation.
+
+Bilis stores [traces](/glossary/distributed-tracing). Bilis is a Laravel application. The obvious thing to do is
 have it send its own spans to itself, and until this week it did not.
 
 The setup took about twenty minutes. The rest of the afternoon went on four

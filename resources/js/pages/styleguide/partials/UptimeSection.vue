@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AgentChecksTable from '@/components/AgentChecksTable.vue';
+import StatusPageDomainCard from '@/components/StatusPageDomainCard.vue';
 import UptimeBars from '@/components/UptimeBars.vue';
 import UptimeCheckRow from '@/components/UptimeCheckRow.vue';
 import UptimeIncidentRow from '@/components/UptimeIncidentRow.vue';
@@ -8,6 +9,7 @@ import { UPTIME_ROW_GRID } from '@/lib/uptime';
 import { cn } from '@/lib/utils';
 import {
     DEMO_AGENT_CHECKS,
+    DEMO_STATUS_PAGE_DOMAINS,
     DEMO_UPTIME_CHECKS,
     DEMO_UPTIME_DAILY_90,
     DEMO_UPTIME_INCIDENTS,
@@ -94,6 +96,19 @@ import DemoBlock from './DemoBlock.vue';
         >
             <div class="overflow-hidden rounded-md border bg-card">
                 <AgentChecksTable :checks="DEMO_AGENT_CHECKS" />
+            </div>
+        </DemoBlock>
+
+        <DemoBlock
+            title="StatusPageDomainCard"
+            description="a status page's own domain, from typing it to serving visitors: waiting for DNS with the two records to copy, getting a certificate, and live. Setup stages are quiet outlines and live is neutral; only records that went missing afterwards take severity-warn. It emits save, check and remove; the page does the requests."
+        >
+            <div class="flex max-w-3xl flex-col gap-10">
+                <StatusPageDomainCard
+                    v-for="(domain, index) in DEMO_STATUS_PAGE_DOMAINS"
+                    :key="index"
+                    :domain="domain"
+                />
             </div>
         </DemoBlock>
     </div>

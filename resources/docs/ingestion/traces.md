@@ -2,11 +2,12 @@
 title: Traces
 description: Sending spans over OTLP/HTTP, why gRPC is not supported, per-SDK setup, one Collector config for every signal, and how traces link to logs.
 order: 2
+answer: Send OpenTelemetry traces to Bilis at POST /api/v1/traces, using OTLP over HTTP in JSON or protobuf with a project API key. Most SDKs need only environment variables: the protocol, the endpoint and the key header. OTLP over gRPC on port 4317 is not supported. Spans are kept for 30 days and link to matching log lines.
 ---
 
-Bilis accepts distributed traces at one endpoint, in the same two encodings the
-logs endpoint takes, with the same API key and the same never-blame-the-client
-contract.
+The contract is the one the logs endpoint follows. New to the terms? See
+[distributed tracing](/glossary/distributed-tracing) and
+[span](/glossary/span) in the glossary.
 
 | Endpoint              | Payload                                                | Success |
 | --------------------- | ------------------------------------------------------ | ------- |
@@ -221,7 +222,9 @@ If a Collector sits between your services and Bilis, one `otlphttp` exporter
 carries every signal. This is the complete, runnable file — receivers,
 extension and all three pipelines — and it is the same one the
 [Shippers](/docs/ingestion/shippers#opentelemetry-collector) and
-[Go](/docs/ingestion/go) pages refer to:
+[Go](/docs/ingestion/go) pages refer to. The
+[Collector config generator](/tools/otel-collector-config) builds one for your own
+receivers.
 
 ```yaml
 receivers:
@@ -304,7 +307,8 @@ curl -X POST https://your-bilis-host/api/v1/traces \
   }'
 ```
 
-`traceId` is 32 hex characters and `spanId` is 16. A span with no
+`traceId` is 32 hex characters and `spanId` is 16; the
+[traceparent decoder](/tools/traceparent) reads both out of a header. A span with no
 `parentSpanId`, or one whose parent is all zeroes, is the trace's **root** — its
 name and service are what the trace list shows, so a trace whose root never
 arrives is listed without an operation name.
@@ -348,7 +352,7 @@ The `ALTER` statements that change either window are in
 A span costs roughly **70 bytes** on disk after compression, and applications
 typically emit far more spans than log lines — an order of magnitude is a
 reasonable planning assumption. At 1,000 spans per second, 30 days of retention
-is about 200 GB.
+is about 180 GB.
 
 If that is too much, in order of what to try first: sample at the collector,
 shorten the span TTL, or drop span events. A full disk turns ClickHouse

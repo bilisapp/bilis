@@ -27,9 +27,10 @@ node_modules
 vendor
 
 # Never part of the running app: the Remotion project (with its own ~600 MB of
-# node_modules and rendered output), the test suite, design specs and stray
+# node_modules and rendered output), the marketing drawings, the test suite, design specs and stray
 # screenshots. The image installs with --no-dev, so nothing autoloads tests/.
 video
+marketing
 tests
 specs
 /*.png

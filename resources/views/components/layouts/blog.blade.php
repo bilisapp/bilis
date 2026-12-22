@@ -7,33 +7,34 @@
      not be handed one. --}}
 @props([
     'title' => null,
-    'description' => 'Notes on building Bilis — log storage, ClickHouse, OTLP, and the decisions behind a deliberately narrow product.',
+    'description' => null,
+    'publishedAt' => null,
+    'modifiedAt' => null,
 ])
 
 @php
-    $pageTitle = $title
-        ? $title.' — '.config('app.name', 'Bilis')
-        : config('app.name', 'Bilis').' blog';
-
-    $feedTitle = config('app.name', 'Bilis').' blog';
+    $feedTitle = __('public/blog.title', ['name' => config('app.name', 'Bilis')]);
+    $pageTitle = $title ? $title.' — '.config('app.name', 'Bilis') : $feedTitle;
 @endphp
 
     <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <x-public.head :title="$pageTitle"
-                   :description="$description">
+                   :description="$description ?? __('public/blog.description')"
+                   :published-at="$publishedAt"
+                   :modified-at="$modifiedAt">
         <link rel="alternate"
               type="application/atom+xml"
               title="{{ $feedTitle }}"
-              href="{{ route('blog.feed') }}">
+              href="{{ public_route('blog.feed') }}">
 
         {{-- The blog is Blade only: the stylesheet, never the Inertia bundle. --}}
         @vite('resources/css/app.css')
     </x-public.head>
 </head>
 <body class="min-h-dvh bg-background font-sans text-foreground antialiased">
-<x-public.header badge="Blog"
+<x-public.header :badge="__('public/blog.name')"
                  current="blog" />
 
 <main>

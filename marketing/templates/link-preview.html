@@ -1,0 +1,14 @@
+<style>
+  .logo { position: absolute; left: 64px; top: 56px; height: 44px; }
+  h1 { position: absolute; left: 64px; top: 140px; width: 1040px; font-size: 80px; }
+  .plate { right: 64px; bottom: 44px; width: 470px; height: 250px; object-position: right bottom; }
+  .plate.bleed-left { left: 0; right: auto; bottom: 64px; width: 940px; height: 186px; object-position: left; }
+  .site { position: absolute; right: 64px; bottom: 56px; font-size: 28px; }
+  .site.left { right: auto; left: 64px; }
+</style>
+<div class="card">
+  <div class="logo">{{logo}}</div>
+  <h1>{{title}}</h1>
+  <img class="plate {{bleed}}" src="{{plate}}">
+  <b class="site {{side}}">bilis.app</b>
+</div>

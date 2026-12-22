@@ -1,0 +1,20 @@
+{
+  "kind": "page",
+  "label": "Bilis",
+  "title": "Your agent reads the logs. You own the server.",
+  "line": "Logs, traces, errors, alerts and uptime checks in one app. Run it yourself for free, or let us host it.",
+  "plate": "anchovy",
+  "facts": [
+    "resources/views/marketing/home.blade.php"
+  ],
+  "formats": [
+    "link-preview",
+    "social-post",
+    "readme-banner"
+  ],
+  "overrides": {
+    "readme-banner": {
+      "title": "Logs, traces and metrics your coding agent can read."
+    }
+  }
+}

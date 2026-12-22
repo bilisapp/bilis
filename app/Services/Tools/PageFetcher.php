@@ -59,6 +59,16 @@ class PageFetcher
     public function __construct(private readonly HostResolver $resolver) {}
 
     /**
+     * The agent picker's options; crawler names are names, the browser is a phrase.
+     *
+     * @return array<string, string>
+     */
+    public static function agentLabels(): array
+    {
+        return [...array_map(fn (array $agent): string => $agent['label'], self::AGENTS), 'browser' => ToolText::line('crawler-view.browser')];
+    }
+
+    /**
      * What someone typed, as an absolute http(s) URL; a bare host gets https.
      *
      * @throws PageFetchFailed
@@ -68,7 +78,7 @@ class PageFetcher
         $url = trim($input);
 
         if ($url === '') {
-            throw new PageFetchFailed('Enter the address of a page to fetch.');
+            throw PageFetchFailed::because('empty');
         }
 
         if (preg_match('#^[a-z][a-z0-9+.-]*://#i', $url) !== 1) {
@@ -78,19 +88,19 @@ class PageFetcher
         $parts = parse_url($url);
 
         if ($parts === false || ! isset($parts['host']) || $parts['host'] === '') {
-            throw new PageFetchFailed('That does not look like a web address.');
+            throw PageFetchFailed::because('not_an_address');
         }
 
         if (! in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)) {
-            throw new PageFetchFailed('Only http and https addresses can be fetched.');
+            throw PageFetchFailed::because('scheme');
         }
 
         if (isset($parts['user']) || isset($parts['pass'])) {
-            throw new PageFetchFailed('Addresses with a user name or password in them are not fetched.');
+            throw PageFetchFailed::because('credentials');
         }
 
         if (isset($parts['port']) && ! in_array($parts['port'], [80, 443], true)) {
-            throw new PageFetchFailed('Only the standard ports, 80 and 443, are fetched.');
+            throw PageFetchFailed::because('port');
         }
 
         return (string) (new Uri($url))->withFragment('');
@@ -111,7 +121,7 @@ class PageFetcher
             try {
                 $addresses = $this->publicAddresses($uri->getHost());
             } catch (PageFetchFailed $refused) {
-                throw $hop === 0 ? $refused : self::refusedRedirect($refused);
+                throw $hop === 0 ? $refused : $refused->afterRedirect();
             }
 
             $port = $uri->getPort() ?? ($uri->getScheme() === 'http' ? 80 : 443);
@@ -134,7 +144,7 @@ class PageFetcher
                     ->timeout(8)
                     ->get($url);
             } catch (ConnectionException) {
-                throw new PageFetchFailed('The server did not answer in time, or refused the connection.');
+                throw PageFetchFailed::because('no_answer');
             }
 
             $status = $response->status();
@@ -146,9 +156,9 @@ class PageFetcher
                 try {
                     $url = self::normalise((string) UriResolver::resolve($uri, new Uri($location)));
                 } catch (PageFetchFailed $refused) {
-                    throw self::refusedRedirect($refused);
+                    throw $refused->afterRedirect();
                 } catch (Throwable) {
-                    throw new PageFetchFailed('It redirects to an address that cannot be read.');
+                    throw PageFetchFailed::because('unreadable_redirect');
                 }
 
                 continue;
@@ -170,12 +180,7 @@ class PageFetcher
             );
         }
 
-        throw new PageFetchFailed('It redirects more than '.self::MAX_REDIRECTS.' times, so it was not followed to the end.');
-    }
-
-    private static function refusedRedirect(PageFetchFailed $refused): PageFetchFailed
-    {
-        return new PageFetchFailed('It redirects somewhere that is not fetched: '.lcfirst($refused->getMessage()));
+        throw PageFetchFailed::because('too_many_redirects', ['limit' => self::MAX_REDIRECTS]);
     }
 
     /**
@@ -191,12 +196,12 @@ class PageFetcher
         $addresses = $this->resolver->resolve($host);
 
         if ($addresses === []) {
-            throw new PageFetchFailed("The host {$host} does not resolve.");
+            throw PageFetchFailed::because('unresolved', ['host' => $host]);
         }
 
         foreach ($addresses as $address) {
             if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_GLOBAL_RANGE) === false) {
-                throw new PageFetchFailed('That address points into a private or reserved network, which is not fetched.');
+                throw PageFetchFailed::because('private_network');
             }
         }
 

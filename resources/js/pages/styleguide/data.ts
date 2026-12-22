@@ -31,6 +31,7 @@ import type {
     SeverityLevel,
     Span,
     StackFrame,
+    StatusPageDomainSettings,
     TeamLlmCredential,
     TraceHistogram,
     TracePanelResult,
@@ -2825,6 +2826,36 @@ export const DEMO_UPTIME_RESPONSE_TIMES: UptimeResponseTimes = (() => {
         unavailable: false,
     };
 })();
+
+export const DEMO_STATUS_PAGE_DOMAINS: StatusPageDomainSettings[] = [
+    { target: 'pages.bilis.app', current: null },
+    ...(
+        [
+            { problem: 'not_owned', verifiedAt: null, liveAt: null },
+            {
+                problem: 'no_certificate',
+                verifiedAt: '2026-12-22T10:00:00Z',
+                liveAt: null,
+            },
+            {
+                problem: null,
+                verifiedAt: '2026-12-22T10:00:00Z',
+                liveAt: '2026-12-22T10:02:00Z',
+            },
+        ] as const
+    ).map((state) => ({
+        target: 'pages.bilis.app',
+        current: {
+            host: 'status.acme.dev',
+            recordName: '_bilis-status.status.acme.dev',
+            recordValue: 'bilis-verify=k3v9x0q2m7t1b5r8w4z6',
+            failingSince: null,
+            checkedAt: '2026-12-22T10:02:00Z',
+            nextCheckAt: '2026-12-22T10:03:00Z',
+            ...state,
+        },
+    })),
+];
 
 export const DEMO_AGENT_CHECKS: UptimeAgentCheck[] = [
     {

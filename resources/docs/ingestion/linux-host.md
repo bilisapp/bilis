@@ -2,6 +2,7 @@
 title: Linux host
 description: A Collector config that ships auth, syslog, fail2ban, UFW and container logs off a VPS with real event times and filterable attributes.
 order: 10
+answer: To send a Linux server's log files to Bilis, run one OpenTelemetry Collector in Docker with /var/log mounted read-only and the configuration on this page. It tails the auth log, syslog, fail2ban, UFW and Docker container logs, keeps the time each event happened, and turns fields such as IP addresses into attributes you can filter by.
 ---
 
 > **Tip:** for host metrics and journald logs in one line, use the
@@ -9,10 +10,8 @@ order: 10
 > advanced, manual recipe for file-based logs — fail2ban, UFW, auth and
 > container log files — and runs happily alongside it.
 
-This is the configuration running on the box that hosts Bilis itself: one
-OpenTelemetry Collector in Docker, tailing the log files a Linux server already
-writes, shipping them into one Bilis project. Nothing is installed on the host
-beyond Docker — the collector reads `/var/log` read-only.
+This is the configuration running on the box that hosts Bilis itself. Nothing is
+installed on the host beyond Docker.
 
 What you end up with:
 
@@ -448,7 +447,8 @@ Rows that arrived before the change keep their old shape. The collector ships
 forward only and never re-reads history, so the fix applies to new lines — do
 not wait for the old ones to heal.
 
-> **Note:** the receiver type is `filelog`, one word, and the exporter type is
-> `otlphttp`, one word. `file_log` and `otlp_http` are the two typos that stop
-> the collector from starting at all, and the error message points at the
-> pipeline rather than the spelling.
+> **Note:** newer collectors spell these components `file_log` and `otlp_http`,
+> and keep `filelog` and `otlphttp`, used here, as deprecated aliases
+> (`otlp_http` arrived in 0.144). An older collector does not know the new names
+> and refuses to start. The
+> [Collector config generator](/tools/otel-collector-config) writes the new ones.

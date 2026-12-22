@@ -1,0 +1,14 @@
+{
+  "kind": "creature",
+  "label": "Field guide to production",
+  "title": "The Silent Failure",
+  "line": "Everything returns 200. The orders still aren’t there.",
+  "ask": "What did checkout log at 14:00, warnings included?",
+  "plate": "flounder",
+  "formats": [
+    "social-post",
+    "link-preview",
+    "sticker",
+    "blog-cover"
+  ]
+}

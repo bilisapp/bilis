@@ -1,14 +1,13 @@
 ---
 title: Overview
-description: What Bilis is, how a log line and a span travel through it, what v1 does, and what it deliberately does not do.
+description: What Bilis is, how a log line and a span travel through it, what it does, and what it deliberately does not do.
 order: 1
+answer: Bilis is self-hosted storage and search for logs, traces and metrics. Applications send telemetry over OTLP/HTTP or plain JSON, ClickHouse stores it, and one web app searches it, groups exceptions into issues, runs uptime checks and sends alerts. Coding agents can read the same data over MCP. It runs on one server and is source-available.
 ---
 
-Bilis is self-hosted storage and search for logs, traces and metrics. You point
-your applications at one host, the lines, spans and data points land in
-ClickHouse, and a viewer built for finding one line among millions — and the
-request it belonged to — sits on top. One Laravel app and one database — no
-Grafana stack to operate.
+There is one Laravel app and one ClickHouse database to operate, with a small
+app database beside them for accounts and settings. You point your applications
+at one host and find a line, and the request it belonged to, in one viewer.
 
 ## What v1 does
 
@@ -33,6 +32,18 @@ Grafana stack to operate.
 - **Logs and traces linked both ways.** A log line carrying a trace id opens
   its trace's waterfall; a span in the waterfall opens the log viewer filtered
   to that exact trace and span.
+- **Issues**: exceptions grouped by what broke rather than listed line by line,
+  each with its stack trace, breadcrumbs, request context and events. Resolve or
+  ignore one, and Bilis tells you if a resolved issue comes back.
+- **Uptime checks**: HTTP(S) checks every one or five minutes, judged by several
+  regions together, with incidents and certificate-expiry warnings. See
+  [Uptime checks](/docs/reference/uptime).
+- **An MCP server**: Claude, ChatGPT, Cursor and other MCP clients can read your
+  logs, traces, metrics and alerts, and change nothing. See
+  [MCP server](/docs/reference/mcp).
+- **Autofix**: connect a GitHub repository and a model API key, and a coding agent
+  works on an error with its log lines and trace, then opens a pull request for
+  you to review. It is off until you enable it.
 - **Alerting**: threshold rules over logs, traces and metrics, with
   Prometheus-style pending / firing / resolved states, delivered by email,
   Slack or a signed webhook. See [Alerting](/docs/reference/alerting).
@@ -40,7 +51,7 @@ Grafana stack to operate.
   cards on as many dashboards as you need. See
   [Metric dashboards](/docs/reference/dashboards).
 - **A Sentry-SDK-compatible endpoint** for shipping exceptions your app already
-  catches, stored as error logs. See
+  catches, stored as error logs and grouped into issues. See
   [Sentry-compatible ingest](/docs/ingestion/sentry).
 - **Projects and API keys.** A key belongs to exactly one project, and the
   project a log line, span or data point lands in is decided by the key that carried it —

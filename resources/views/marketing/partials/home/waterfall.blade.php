@@ -20,21 +20,21 @@
     };
 @endphp
 
-<x-ui.panel role="img" aria-label="A trace waterfall: POST /checkout across three services, with the payment provider call failing after 590 milliseconds.">
+<x-ui.panel role="img" :aria-label="__('public/home.waterfall.label')">
     <x-slot:header>
         <span class="flex min-w-0 items-baseline gap-2.5">
             <span class="truncate font-mono text-sm font-semibold">POST /checkout</span>
-            <span class="hidden text-xs text-muted-foreground sm:inline">3 services · 6 spans · <span class="font-medium text-severity-error">1 failed</span></span>
+            <span class="hidden text-xs text-muted-foreground sm:inline">{!! __('public/home.waterfall.summary', ['alarm' => 'font-medium text-severity-error']) !!}</span>
         </span>
         <span class="font-mono text-xs {{ $magnitude($total) }}">{{ $total }}ms</span>
     </x-slot:header>
 
     <div class="column-header flex items-center gap-4 border-b border-border px-5 py-2">
-        <span class="w-36 shrink-0 sm:w-56">Span</span>
+        <span class="w-36 shrink-0 sm:w-56">{{ __('public/home.waterfall.span') }}</span>
         <span class="flex flex-1 justify-between font-mono tracking-normal normal-case">
             <span>0</span><span class="hidden sm:inline">200ms</span><span class="hidden sm:inline">400ms</span><span class="hidden sm:inline">600ms</span><span>{{ $total }}ms</span>
         </span>
-        <span class="w-14 text-right">Took</span>
+        <span class="w-14 text-right">{{ __('public/home.waterfall.took') }}</span>
     </div>
 
     @foreach ($spans as $span)

@@ -1,0 +1,22 @@
+{
+  "kind": "feature",
+  "label": "Uptime",
+  "title": "It takes two to call it down.",
+  "line": "You only get a message when two regions fail twice in a row.",
+  "plate": "terns",
+  "facts": [
+    "resources/docs/reference/uptime.md"
+  ],
+  "formats": [
+    "feature-card",
+    "link-preview",
+    "social-post",
+    "release-note"
+  ],
+  "overrides": {
+    "release-note": {
+      "title": "Uptime checks are here",
+      "line": "Two regions have to agree before you get a message."
+    }
+  }
+}

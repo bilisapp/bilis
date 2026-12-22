@@ -1,18 +1,22 @@
 ---
 title: Claude Code
-description: Point Claude Code's built-in OpenTelemetry exporter at Bilis, and the two defaults that otherwise send nothing.
+description: Claude Code monitoring with OpenTelemetry: send its telemetry (tokens, cost, tool calls, traces) to Bilis with a few settings.
 order: 13
+answer: Claude Code monitoring uses its built-in OpenTelemetry exporter. Set CLAUDE_CODE_ENABLE_TELEMETRY=1, choose otlp as the exporter, and add your Bilis endpoints and API key to the env block of ~/.claude/settings.json. Claude Code telemetry then reaches Bilis as logs, traces and metrics: tokens, cost and latency per request, and which tools ran.
+faq:
+  - q: How do I monitor Claude Code usage and cost?
+    a: Turn on its OpenTelemetry export with CLAUDE_CODE_ENABLE_TELEMETRY=1 and send it to an OTLP backend such as Bilis. Each API request arrives with its model, token counts, estimated cost and duration, and the claude_code.cost.usage and claude_code.token.usage metrics chart the totals over time.
+  - q: Does Claude Code telemetry include my prompts?
+    a: Not by default. Prompt text is redacted, and only details such as its length are exported. Setting OTEL_LOG_USER_PROMPTS=1 includes the text. It also includes the model's replies, unless you set OTEL_LOG_ASSISTANT_RESPONSES=0, because the second setting falls back to the first.
+  - q: Why is Claude Code not sending any telemetry?
+    a: Check the endpoint first: Bilis needs the full per-signal addresses under /api/v1. Then check that the protocol is http/protobuf, that the key is right, and that you restarted Claude Code. Exporter variables in a repository's own .claude settings are ignored, so use your user settings or shell.
+  - q: Do I need an OpenTelemetry Collector to monitor Claude Code?
+    a: No. Claude Code can export OTLP over HTTP directly to Bilis, so no Collector, wrapper or plugin is needed. A Collector is still useful if you want to filter attributes such as the user's email address, or send the same telemetry to several backends.
 ---
 
-Claude Code ships an OpenTelemetry exporter. It is off by default, and when you
-turn it on it emits all three OTel signals — logs, traces and metrics. Bilis
-stores all three, so this is a configuration change and nothing more: no
-Collector, no wrapper, no plugin.
-
-What you get out of it is a record of how the agent is actually being used —
-tokens, cost and latency per request, which tools it reached for, how long a
-turn took — sitting in the same viewer as the logs of the application it is
-editing.
+Telemetry is off by default. Turning it on is a configuration change and nothing
+more: no Collector, no wrapper, no plugin. The record of what the agent did then
+sits in the same viewer as the logs of the application it is editing.
 
 ## 1. Configure it
 
@@ -36,6 +40,9 @@ Claude Code session on the machine:
     }
 }
 ```
+
+Use your user settings, not a repository's: Claude Code ignores the exporter
+variables in a project's own `.claude/settings.json`.
 
 **Restart Claude Code afterwards.** The exporter is built once at startup, so a
 running session keeps whatever configuration it booted with.
@@ -61,11 +68,11 @@ export OTEL_EXPORTER_OTLP_HEADERS="Authorization=Bearer bilis_YOUR_API_KEY"
 Every line above earns its place. Two of them are the difference between
 working and a silence with no error in it:
 
-- **`http/protobuf`, because the default is gRPC.** Left alone, the exporter
-  dials OTLP over gRPC on port 4317. Bilis speaks OTLP over HTTP only and has
-  nothing listening there. This is the same trap described in
-  [Traces](/docs/ingestion/traces), and it is the most common reason a new
-  install looks broken.
+- **`http/protobuf`, set explicitly.** Bilis speaks OTLP over HTTP only. Claude
+  Code defaults to `http/protobuf` for an `http(s)://` endpoint from v2.1.323;
+  do not count on that in older versions, where an exporter that picks gRPC finds
+  nothing listening. This is the same trap described in
+  [Traces](/docs/ingestion/traces).
 - **The per-signal endpoints, because Bilis serves `/api/v1/…`.** Given the
   signal-agnostic `OTEL_EXPORTER_OTLP_ENDPOINT`, the exporter appends
   `/v1/logs`, `/v1/traces` and `/v1/metrics` itself and misses by a path
@@ -134,8 +141,9 @@ obvious from the configuration:
   is the literal string `<REDACTED>` — but `user_prompt_length` is a real
   number, so the _shape_ of your session is exported even when the content is
   not.
-- **Your account is identified.** `user.email`, `user.id`,
-  `user.account_uuid` and `organization.id` ride on every record. On a shared
+- **Your account is identified.** When you are signed in, `user.email`,
+  `user.account_uuid` and `organization.id` ride on every record, beside a random
+  per-install `user.id`. On a shared
   Bilis instance, everyone who can read that project can see whose session it
   was.
 - **Content capture is opt-in, per kind.** Four switches turn the redaction off
@@ -223,8 +231,6 @@ the protocol or the key — not the instrumentation.
 
 ## Other agents
 
-Claude Code is the one with an OpenTelemetry exporter built in. Other coding
-agents mostly do not have one, and until they do, the way in is the same as for
-any other program that is not OTel-aware: the
-[plain JSON endpoint](/docs/ingestion/endpoints), from whatever hook or
-extension point the tool offers.
+An agent that can export OTLP over HTTP takes the same endpoints and key. For one
+that cannot, use the [plain JSON endpoint](/docs/ingestion/endpoints) from
+whatever hook or extension point the tool offers.

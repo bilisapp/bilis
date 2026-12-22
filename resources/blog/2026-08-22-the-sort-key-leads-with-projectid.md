@@ -3,6 +3,14 @@ title: The sort key leads with ProjectId
 description: Why the Bilis logs table sorts by project first, why that is worth diverging from the upstream OpenTelemetry exporter for, and why it is not a tenancy boundary.
 date: 2026-08-22
 author: Samuel Vrablik
+answer: Bilis sorts its ClickHouse logs table by ProjectId, then Timestamp, then ServiceName, because every query is already limited to known projects. One project's logs sit together on disk, compress better, and read newest-first without a sort. The upstream OpenTelemetry exporter leads with a five-minute time bucket instead. A sort key is not a tenancy boundary.
+faq:
+    - q: What is a good ClickHouse sort key for multi-tenant logs?
+      a: For logs that are always queried one tenant at a time, lead with the tenant id, then the raw timestamp. Bilis uses ProjectId, Timestamp, ServiceName. Each tenant's rows are then contiguous, the primary index skips everyone else's, and the latest lines can be read in order instead of being sorted.
+    - q: Does putting a tenant id first in a ClickHouse ORDER BY isolate tenants?
+      a: No. A sort key decides where a row is written, not who may read it. Isolation comes from authentication plus a server-side tenant predicate the user cannot remove, a ClickHouse row policy, or separate tables per tenant. Bilis uses the server-side predicate and builds it in one method.
+    - q: How does the OpenTelemetry ClickHouse exporter sort its logs table?
+      a: At collector-contrib v0.159.0 the exporter orders its logs table by toStartOfFiveMinutes(Timestamp), then ServiceName, then Timestamp. The table has no tenant column, so a coarse time bucket followed by the service is what its primary index can prune on.
 ---
 
 The whole of the Bilis storage design is four lines of DDL:
@@ -37,6 +45,18 @@ So we diverge, deliberately, and write down that we diverged. A `set` index on
 `ServiceName` compensates for the service-filtered queries that the bucket would
 otherwise have helped.
 
+Side by side, against the exporter at the tag we copy from (collector-contrib
+v0.159.0):
+
+|                           | Upstream exporter                                             | Bilis                                       |
+| ------------------------- | ------------------------------------------------------------- | ------------------------------------------- |
+| Sort key                  | `toStartOfFiveMinutes(Timestamp)`, `ServiceName`, `Timestamp` | `ProjectId`, `Timestamp`, `ServiceName`     |
+| Tenant column             | none                                                          | `ProjectId`, written from the API key       |
+| Latest lines, one project | sorted by service inside each five-minute bucket              | read in sort order                          |
+| Filter by service         | the second column of the sort key                             | a `set` index on `ServiceName`              |
+| Partition                 | one per day                                                   | one per day                                 |
+| Column names and types    | the exporter's                                                | the exporter's, plus the columns Bilis adds |
+
 ## What leading with the project buys
 
 Two things, both boring, both worth it.
@@ -48,7 +68,7 @@ project reads the range it needs and skips the rest on the primary index.
 **Compression.** Sorting puts similar rows next to each other, and ZSTD is much
 happier with a run of lines from one service in one project than with the same
 lines interleaved with everyone else's. Storage is the running cost of a log
-product; the sort key is most of what determines it.
+product, which the [log cost calculator](/tools/log-cost-calculator) puts in numbers; the sort key is most of what determines it.
 
 ## Every query has to be written for it
 

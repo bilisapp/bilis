@@ -7,6 +7,8 @@ use App\Services\Docs\DocsRepository;
 use App\Services\Markdown\FrontMatter;
 use App\Services\Markdown\MarkdownRenderer;
 use App\Services\Plans\PlanLimits;
+use Illuminate\Support\Facades\Route;
+use Tests\Support\JsonLd;
 
 use function Pest\Laravel\get;
 
@@ -219,7 +221,8 @@ it('parses a front matter block into attributes and a body', function () {
 
 it('leaves a document without front matter untouched', function () {
     expect(FrontMatter::parse("# Hello\n"))
-        ->toBe(['attributes' => [], 'body' => "# Hello\n"]);
+        ->toBe(['attributes' => [],
+            'faq' => [], 'body' => "# Hello\n"]);
 });
 
 it('renders fenced code, tables and heading anchors', function () {
@@ -296,4 +299,93 @@ it('states the hosted Free plan numbers the app actually measures against', func
         ->toContain($limits->warnAtPercent().'%')
         // The soft-limit promise is the part that must never quietly go.
         ->toContain('never enforced');
+});
+
+it('leads with the answer and lists the questions in the contents', function () {
+    $page = app(DocsRepository::class)->find('reference', 'uptime');
+    $html = html(get(route('docs.show', ['section' => 'reference', 'page' => 'uptime']))->assertOk());
+
+    expect($page?->answer)->not->toBeNull()
+        ->and($page?->faq)->not->toBeEmpty()
+        ->and($html)->toContain(e($page->answer).'</p>')
+        ->toContain('<meta name="description" content="'.e($page->description).'">')
+        ->not->toContain(e($page->description).'</p>')
+        ->toContain('href="#faq"')
+        ->toContain('id="faq"')
+        ->toContain(e($page->faq[0]['q']));
+});
+
+it('carries the answer and the questions into the raw markdown', function () {
+    $page = app(DocsRepository::class)->find('reference', 'uptime');
+    $markdown = (string) get(route('docs.markdown', ['section' => 'reference', 'page' => 'uptime']))->assertOk()->getContent();
+
+    expect($markdown)->toContain("\n\n".$page?->answer."\n\n")
+        ->toContain("\n## Frequently asked questions\n\n### ".$page?->faq[0]['q']."\n\n".$page?->faq[0]['a']."\n")
+        ->not->toContain('answer: ');
+
+    // A page without questions gets no empty heading.
+    expect(get(route('docs.markdown', ['section' => 'ingestion', 'page' => 'severity']))->getContent())
+        ->not->toContain('Frequently asked questions');
+});
+
+it('describes a docs page as structured data', function () {
+    config(['app.url' => 'https://bilis.example.com']);
+
+    $nodes = JsonLd::nodes(html(get(route('docs.show', ['section' => 'reference', 'page' => 'uptime']))));
+    $url = 'https://bilis.example.com/docs/reference/uptime';
+
+    expect($nodes['TechArticle'])->toMatchArray([
+        'headline' => 'Uptime checks',
+        'mainEntityOfPage' => $url,
+        'publisher' => ['@id' => 'https://bilis.example.com/#organization'],
+    ])
+        ->and(array_column($nodes['BreadcrumbList']['itemListElement'], 'item'))
+        ->toBe(['https://bilis.example.com', 'https://bilis.example.com/docs', $url])
+        ->and($nodes)->toHaveKey('FAQPage');
+
+    // The breadcrumb is markup for crawlers only: the header, and the page in
+    // each copy of the nav, stay the only current-page markers.
+    expect(substr_count(html(get(route('docs.show', ['section' => 'reference', 'page' => 'uptime']))), 'aria-current="page"'))
+        ->toBe(substr_count(html(get(route('docs.show', ['section' => 'ingestion', 'page' => 'severity']))), 'aria-current="page"'));
+});
+
+it('only links to docs pages and tools that exist', function () {
+    $docs = app(DocsRepository::class);
+    $files = [...glob(resource_path('docs/*/*.md')) ?: [], ...glob(resource_path('blog/*.md')) ?: []];
+    $broken = [];
+
+    foreach ($files as $file) {
+        preg_match_all('~\]\((/(?:docs|tools)/[^)#\s]+)~', (string) file_get_contents($file), $links);
+
+        foreach (array_unique($links[1]) as $link) {
+            $parts = explode('/', trim($link, '/'));
+            $exists = $parts[0] === 'docs'
+                ? $docs->find($parts[1], $parts[2] ?? '') !== null
+                : collect(Route::getRoutes()->getRoutes())->contains(fn ($route): bool => $route->uri() === trim($link, '/'));
+
+            if (! $exists) {
+                $broken[] = basename($file).': '.$link;
+            }
+        }
+    }
+
+    expect($broken)->toBe([]);
+});
+
+it('states the uptime numbers the probes and the evaluator really use', function () {
+    $markdown = (string) get(route('docs.markdown', ['section' => 'reference', 'page' => 'uptime']))->getContent();
+
+    expect(config('uptime.intervals'))->toBe([60, 300])
+        ->and($markdown)->toContain('1 or 5 minutes')
+        ->toContain(config('uptime.timeout').' seconds for the whole request')
+        ->toMatch('/Regions needed for "down" +\| '.config('uptime.min_regions').',/')
+        ->toContain(implode(' and ', config('uptime.tls_thresholds_days')).' days before expiry');
+});
+
+it('lists every MCP tool in the reference, and counts them right', function () {
+    $markdown = (string) get(route('docs.markdown', ['section' => 'reference', 'page' => 'mcp']))->getContent();
+
+    expect(glob(app_path('Mcp/Tools/*Tool.php')))->toHaveCount(11)
+        ->and($markdown)->toContain('Eleven tools')
+        ->and(preg_match_all('/^\| `[a-z]+-[a-z]+` /m', $markdown))->toBe(11);
 });

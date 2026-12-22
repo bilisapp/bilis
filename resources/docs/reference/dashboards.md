@@ -50,10 +50,14 @@ read only that project.
 
 ## Limits
 
-- A dashboard holds up to 20 cards.
-- The window goes back 30 days at most, which is how long metric points are
-  kept.
-- Each chart draws at most ten groups, as in the explorer. See
-  [what the explorer does with each type](/docs/ingestion/metrics#what-the-explorer-does-with-each-type).
-- Cards chart metrics only, not logs or traces. To be told when a metric
-  crosses a line, use an [alert rule](/docs/reference/alerting).
+| Limit                  | Value                                             |
+| ---------------------- | ------------------------------------------------- |
+| Cards per dashboard    | up to 20 cards                                    |
+| Dashboards per card    | no limit                                          |
+| Window                 | 30 days, which is how long metric points are kept |
+| Groups drawn per chart | 10, as in the explorer                            |
+| What a card can chart  | metrics only, not logs or traces                  |
+
+See [what the explorer does with each type](/docs/ingestion/metrics#what-the-explorer-does-with-each-type)
+for how a chart is drawn. To be told when a metric crosses a line, use an
+[alert rule](/docs/reference/alerting).

@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\OtlpMetricController;
 use App\Http\Controllers\Api\OtlpTraceController;
 use App\Http\Controllers\Api\ProbeConfigController;
 use App\Http\Controllers\Api\ProbeMetricController;
+use App\Http\Controllers\Api\TraefikStatusDomainsController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['project.api-key', 'throttle:ingest'])->prefix('v1')->group(function () {
@@ -82,3 +83,10 @@ Route::middleware('ayos.signature')->prefix('internal/autofix')->group(function 
     Route::post('artifacts', [AutofixArtifactController::class, 'store'])->name('api.internal.autofix.artifacts');
     Route::post('events', [AutofixEventController::class, 'store'])->name('api.internal.autofix.events');
 });
+
+/*
+ * Traefik's HTTP provider, asking which customer domains to route to the
+ * status pages (specs/status-pages.md, "Custom domains"). Bearer token from
+ * `status_pages.domains.traefik.token`; 404 while the feature is off.
+ */
+Route::get('internal/traefik/status-domains', TraefikStatusDomainsController::class)->name('api.internal.traefik.status-domains');

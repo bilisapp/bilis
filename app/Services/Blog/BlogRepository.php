@@ -2,6 +2,7 @@
 
 namespace App\Services\Blog;
 
+use App\Services\Localization\PublicPages;
 use App\Services\Markdown\FrontMatter;
 use App\Services\Markdown\MarkdownRenderer;
 use App\Services\Markdown\RenderedMarkdown;
@@ -17,10 +18,17 @@ use Illuminate\Support\Facades\File;
  * which keeps a file in the repository and off the site. Posts are reviewed
  * in pull requests and deploy with the application: there is no posts table
  * and no admin.
+ *
+ * English posts live at the top of the directory and a translation in a folder
+ * named after its locale, under the same file name:
+ * `resources/blog/de/2026-08-31-bilis-traces-itself.md`. A post a locale has
+ * not translated is absent there rather than silently served in English.
  */
 class BlogRepository
 {
     private const CACHE_TTL_SECONDS = 3600;
+
+    private const DEFAULT_LOCALE = 'en';
 
     private readonly string $directory;
 
@@ -32,11 +40,11 @@ class BlogRepository
     }
 
     /**
-     * Every published post, newest first.
+     * Every published post in a locale, newest first.
      *
      * @return array<int, BlogPost>
      */
-    public function posts(): array
+    public function posts(string $locale = self::DEFAULT_LOCALE): array
     {
         /*
          * Cached as plain arrays rather than serialized objects, for the same
@@ -44,9 +52,9 @@ class BlogRepository
          * unserialize objects, and primitives survive class renames.
          */
 
-        /** @var array<int, array<string, mixed>> $posts */
-        $posts = Cache::remember(
-            'blog:index:v2:'.$this->signature(),
+        /** @var array<int, array{slug: string, title: string, description: ?string, date: string, author: ?string, path: string, answer: ?string, faq: list<array{q: string, a: string}>, updated: ?string}> $posts */
+        $posts = Cache::memo()->remember(
+            'blog:index:v4:'.$locale.':'.$this->signature($locale),
             self::CACHE_TTL_SECONDS,
             fn (): array => array_map(
                 fn (BlogPost $post): array => [
@@ -56,8 +64,11 @@ class BlogRepository
                     'date' => $post->date->toDateString(),
                     'author' => $post->author,
                     'path' => $post->path,
+                    'answer' => $post->answer,
+                    'faq' => $post->faq,
+                    'updated' => $post->updated?->toDateString(),
                 ],
-                $this->scan(),
+                $this->scan($locale),
             ),
         );
 
@@ -69,6 +80,10 @@ class BlogRepository
                 date: Carbon::parse((string) $post['date']),
                 author: $post['author'] !== null ? (string) $post['author'] : null,
                 path: (string) $post['path'],
+                answer: $post['answer'] !== null ? (string) $post['answer'] : null,
+                faq: $post['faq'],
+                updated: $post['updated'] !== null ? Carbon::parse((string) $post['updated']) : null,
+                locale: $locale,
             ),
             $posts,
         );
@@ -77,9 +92,9 @@ class BlogRepository
     /**
      * Find a post by its slug.
      */
-    public function find(string $slug): ?BlogPost
+    public function find(string $slug, string $locale = self::DEFAULT_LOCALE): ?BlogPost
     {
-        foreach ($this->posts() as $post) {
+        foreach ($this->posts($locale) as $post) {
             if ($post->slug === $slug) {
                 return $post;
             }
@@ -89,7 +104,7 @@ class BlogRepository
     }
 
     /**
-     * The posts either side of this one in the archive.
+     * The posts either side of this one in the archive of its language.
      *
      * The list runs newest first, so the neighbours are named by age rather
      * than by direction: "previous" would mean the opposite thing depending
@@ -99,7 +114,7 @@ class BlogRepository
      */
     public function neighbours(BlogPost $post): array
     {
-        $posts = $this->posts();
+        $posts = $this->posts($post->locale);
 
         foreach ($posts as $index => $candidate) {
             if ($candidate->is($post)) {
@@ -114,29 +129,41 @@ class BlogRepository
     }
 
     /**
-     * When the blog as a whole last changed — the newest post's date, or now
-     * for an empty blog, because a feed still needs an `updated` element.
+     * When the blog as a whole last changed — the latest date any post was
+     * published or marked as updated, or now for an empty blog, because a
+     * feed still needs an `updated` element.
      */
-    public function updatedAt(): Carbon
+    public function updatedAt(string $locale = self::DEFAULT_LOCALE): Carbon
     {
-        $posts = $this->posts();
+        $latest = null;
 
-        return $posts === [] ? Carbon::now() : $posts[0]->date;
+        foreach ($this->posts($locale) as $post) {
+            if ($latest === null || $post->lastChanged()->greaterThan($latest)) {
+                $latest = $post->lastChanged();
+            }
+        }
+
+        return $latest ?? Carbon::now();
     }
 
     /**
-     * Render a post to HTML, caching against the file's modification time.
+     * Render a post to HTML, caching against the file's modification time and,
+     * for a translation, the set of pages its links can point at.
      */
     public function render(BlogPost $post): RenderedMarkdown
     {
-        $key = 'blog:post:'.md5($post->path.':'.(File::lastModified($post->path) ?: 0));
+        $key = 'blog:post:v3:'.md5(implode(':', [
+            app(PublicPages::class)->fingerprint($post->locale),
+            $post->path,
+            File::lastModified($post->path) ?: 0,
+        ]));
 
         /** @var array{html: string, toc: array<int, array{id: string, title: string, level: int}>} $rendered */
         $rendered = Cache::remember(
             $key,
             self::CACHE_TTL_SECONDS,
             function () use ($post): array {
-                $doc = $this->renderer->render(FrontMatter::parse(File::get($post->path))['body']);
+                $doc = $this->renderer->render(FrontMatter::parse(File::get($post->path))['body'], $post->locale);
 
                 return ['html' => $doc->html, 'toc' => $doc->tableOfContents];
             },
@@ -146,25 +173,17 @@ class BlogRepository
     }
 
     /**
-     * Walk the blog directory, newest post first.
+     * Read every published post of a locale, newest first.
      *
      * @return array<int, BlogPost>
      */
-    private function scan(): array
+    private function scan(string $locale): array
     {
-        if (! File::isDirectory($this->directory)) {
-            return [];
-        }
-
         $posts = [];
 
-        foreach (File::files($this->directory) as $file) {
-            if ($file->getExtension() !== 'md' || str_starts_with($file->getBasename(), '_')) {
-                continue;
-            }
-
-            $name = $file->getBasename('.md');
-            $attributes = FrontMatter::parse(File::get($file->getPathname()))['attributes'];
+        foreach ($this->files($locale) as $path) {
+            $name = basename($path, '.md');
+            ['attributes' => $attributes, 'faq' => $faq] = FrontMatter::parse(File::get($path));
 
             /*
              * `draft: true` keeps a post in the repository and out of the
@@ -190,7 +209,11 @@ class BlogRepository
                 description: $attributes['description'] ?? null,
                 date: Carbon::parse($date),
                 author: $attributes['author'] ?? null,
-                path: $file->getPathname(),
+                path: $path,
+                answer: $attributes['answer'] ?? null,
+                faq: $faq,
+                updated: isset($attributes['updated']) ? Carbon::parse($attributes['updated']) : null,
+                locale: $locale,
             );
         }
 
@@ -210,22 +233,40 @@ class BlogRepository
     }
 
     /**
-     * A fingerprint of the blog directory, so the index cache follows edits.
+     * The markdown files of one locale; a leading underscore keeps a file out,
+     * and so does a translation without its English original, which is where
+     * `x-default` and every fallback link would point.
+     *
+     * @return list<string>
      */
-    private function signature(): string
+    private function files(string $locale): array
     {
-        if (! File::isDirectory($this->directory)) {
-            return 'empty';
+        $directory = $locale === self::DEFAULT_LOCALE ? $this->directory : $this->directory.'/'.$locale;
+
+        if (preg_match('/^[A-Za-z]{2,3}([_-][A-Za-z]{2,4})?$/', $locale) !== 1 || ! File::isDirectory($directory)) {
+            return [];
         }
 
-        $parts = [];
+        $paths = [];
 
-        foreach (File::allFiles($this->directory) as $file) {
-            $parts[] = $file->getPathname().':'.$file->getMTime();
+        foreach (File::files($directory) as $file) {
+            if ($file->getExtension() === 'md' && ! str_starts_with($file->getBasename(), '_')
+                && File::exists($this->directory.'/'.$file->getBasename())) {
+                $paths[] = $file->getPathname();
+            }
         }
 
-        sort($parts);
+        return $paths;
+    }
 
-        return md5(implode('|', $parts));
+    /**
+     * A fingerprint of one locale's files, so the index cache follows edits.
+     */
+    private function signature(string $locale): string
+    {
+        return md5(implode('|', array_map(
+            fn (string $path): string => $path.':'.File::lastModified($path),
+            $this->files($locale),
+        )));
     }
 }

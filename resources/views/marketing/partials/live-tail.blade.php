@@ -42,17 +42,17 @@
             <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-severity-info">
                 <span class="size-1.5 rounded-full bg-severity-info"
                       data-live-tail-pulse></span>
-                Tailing
+                {{ __('public/home.tail.tailing') }}
             </span>
-            <span class="hidden truncate font-mono text-xs text-muted-foreground sm:block">all projects · last hour</span>
+            <span class="hidden truncate font-mono text-xs text-muted-foreground sm:block">{{ __('public/home.tail.scope') }}</span>
         </div>
         <span class="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
-            <span data-live-tail-count>1284</span> lines
+            {!! __('public/home.tail.lines') !!}
         </span>
     </div>
 
     <div class="column-header hidden grid-cols-[6.5rem_3.25rem_5.5rem_minmax(0,1fr)] gap-x-4 border-b border-border px-5 py-2 sm:grid">
-        <span>Time</span><span>Level</span><span>Service</span><span>Message</span>
+        <span>{{ __('public/home.tail.time') }}</span><span>{{ __('public/home.tail.level') }}</span><span>{{ __('public/home.tail.service') }}</span><span>{{ __('public/home.tail.message') }}</span>
     </div>
 
     {{-- The list holds a constant number of rows — one arrives at the top,

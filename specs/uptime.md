@@ -51,7 +51,7 @@ channels.
   - In-box checks through the customer's own `bilis-agent --check`, already built and shown
     alongside.
 - **Out (deliberately):**
-  - status pages (public pages, custom domains, subscribers)
+  - status page subscribers (the pages themselves shipped 2026-12-22, `specs/status-pages.md`)
   - on-call, escalation, acknowledgements, phone/SMS/push (CLAUDE.md: out of scope for alerting)
   - TCP / UDP / DNS / ICMP / SMTP checks, browser or transaction (Playwright) checks, screenshots
   - sub-minute intervals and per-check custom intervals beyond 60 / 300 s
@@ -67,7 +67,7 @@ channels.
 We match: checks from several regions confirmed before alerting, keyword/JSON assertions, TLS
 expiry, incidents, uptime %, response-time charts, and email/Slack/webhook notifications.
 
-We don't: status pages, on-call and escalation, phone/SMS, non-HTTP protocols, browser checks,
+We don't: on-call and escalation, phone/SMS, non-HTTP protocols, browser checks,
 30-second checks.
 
 What we have that they don't: an incident sits next to the logs, traces and issues of the same

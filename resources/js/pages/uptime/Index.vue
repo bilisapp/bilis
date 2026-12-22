@@ -15,6 +15,7 @@ import UptimeCheckRow from '@/components/UptimeCheckRow.vue';
 import { UPTIME_ROW_GRID } from '@/lib/uptime';
 import { cn } from '@/lib/utils';
 import { index as projectsIndex } from '@/routes/projects';
+import { index as statusPagesIndex } from '@/routes/status-pages';
 import { create as uptimeCreate, index as uptimeIndex } from '@/routes/uptime';
 import type {
     Team,
@@ -107,6 +108,16 @@ const reportingRegions = computed(() =>
             </p>
 
             <template #actions>
+                <Button
+                    v-if="checks.length"
+                    variant="outline"
+                    as-child
+                    data-test="uptime-status-pages"
+                >
+                    <Link :href="statusPagesIndex(teamSlug).url">
+                        Status pages
+                    </Link>
+                </Button>
                 <Button v-if="hasProjects" as-child data-test="uptime-create">
                     <Link :href="uptimeCreate(teamSlug).url">
                         <Plus /> New check

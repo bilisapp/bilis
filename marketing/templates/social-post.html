@@ -1,0 +1,13 @@
+<style>
+  .text { position: absolute; left: 80px; right: 80px; top: 80px; }
+  h1 { font-size: 100px; }
+  p { margin-top: 28px; font-size: 40px; max-width: 860px; }
+  .plate { left: 80px; bottom: 180px; width: 920px; height: 660px; }
+  .plate.bleed-left { left: 0; width: 1010px; height: 520px; object-position: left; }
+  footer { position: absolute; left: 80px; right: 80px; bottom: 72px; display: flex; justify-content: space-between; font-size: 32px; font-weight: 600; }
+</style>
+<div class="card">
+  <div class="text"><h1>{{title}}</h1><p>{{line}}</p></div>
+  <img class="plate {{bleed}}" src="{{plate}}">
+  <footer><span>{{label}}</span><span>bilis.app</span></footer>
+</div>

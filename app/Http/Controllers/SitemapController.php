@@ -4,45 +4,78 @@ namespace App\Http\Controllers;
 
 use App\Services\Blog\BlogRepository;
 use App\Services\Docs\DocsRepository;
+use App\Services\Glossary\GlossaryRepository;
+use App\Services\Localization\PublicPages;
+use App\Services\Seo\LlmsText;
+use App\Services\Seo\StructuredData;
 use App\Services\Tools\ToolCatalog;
+use Closure;
+use DateTimeInterface;
 use Illuminate\Http\Response;
 
 /**
- * The sitemap and the robots.txt that points at it.
+ * The files crawlers and language models look for at the root: the sitemap,
+ * the robots.txt that points at it, and llms.txt.
  *
- * Both are rendered rather than static files so the absolute URLs follow
+ * They are rendered rather than static files so the absolute URLs follow
  * `app.url`: a self-hosted instance advertises its own origin, not bilis.app.
  * Only public, indexable pages are listed — never the app or its auth screens,
  * which carry `noindex` (see `resources/views/app.blade.php`).
  */
 class SitemapController extends Controller
 {
-    public function sitemap(BlogRepository $blog, DocsRepository $docs): Response
+    public function __construct(private readonly PublicPages $pages) {}
+
+    public function sitemap(BlogRepository $blog, DocsRepository $docs, GlossaryRepository $glossary): Response
     {
-        $urls = collect([
-            route('home'),
-            route('features'),
-            route('features.mcp'),
-            route('pricing'),
-            route('contact.show'),
-            route('compare.datadog'),
-            route('tools.index'),
-            ...array_map(fn (array $tool): string => route($tool['route']), ToolCatalog::all()),
-            route('blog.index'),
-            ...array_map(fn ($post): string => $post->url(), $blog->posts()),
-            route('docs.index'),
-        ]);
+        $urls = [
+            ...$this->entries('home'),
+            ...$this->entries('features'),
+            ...$this->entries('features.mcp'),
+            ...$this->entries('pricing'),
+            ...$this->entries('contact.show'),
+            ...$this->entries('compare.datadog'),
+            ...$this->entries('tools.index'),
+        ];
+
+        foreach (ToolCatalog::all() as $tool) {
+            array_push($urls, ...$this->entries($tool['route']));
+        }
+
+        array_push($urls, ...$this->entries('glossary.index'));
+
+        foreach ($glossary->entries() as $entry) {
+            array_push($urls, ...$this->entries(
+                'glossary.show',
+                ['term' => $entry->slug],
+                fn (string $locale): ?DateTimeInterface => $glossary->find($entry->slug, $locale)?->updated,
+            ));
+        }
+
+        array_push($urls, ...$this->entries('blog.index'));
+
+        foreach ($blog->posts() as $post) {
+            array_push($urls, ...$this->entries(
+                'blog.show',
+                ['post' => $post->slug],
+                fn (string $locale): ?DateTimeInterface => $blog->find($post->slug, $locale)?->lastChanged(),
+            ));
+        }
 
         foreach ($docs->sections() as $section) {
             foreach ($section->pages as $page) {
-                $urls->push($page->url());
+                array_push($urls, ...$this->entries(
+                    'docs.show',
+                    ['section' => $page->section, 'page' => $page->slug],
+                    fn (): ?DateTimeInterface => $page->updated,
+                ));
             }
         }
 
-        $urls->push(route('terms'), route('privacy'));
+        array_push($urls, ...$this->entries('terms'), ...$this->entries('privacy'));
 
         return response()
-            ->view('sitemap', ['urls' => $urls->unique()->values()])
+            ->view('sitemap', ['urls' => $urls])
             ->header('Content-Type', 'application/xml; charset=utf-8');
     }
 
@@ -52,10 +85,37 @@ class SitemapController extends Controller
             'User-agent: *',
             'Disallow:',
             '',
-            'Sitemap: '.route('sitemap'),
+            'Sitemap: '.StructuredData::canonical(route('sitemap')),
         ];
 
         return response(implode(PHP_EOL, $lines).PHP_EOL)
             ->header('Content-Type', 'text/plain; charset=utf-8');
+    }
+
+    public function llms(LlmsText $llms): Response
+    {
+        return response($llms->render())
+            ->header('Content-Type', 'text/plain; charset=utf-8');
+    }
+
+    /**
+     * One `<url>` per language a page exists in, each listing all of them.
+     *
+     * `lastmod` is only ever a date the content itself declares: a guessed one
+     * teaches a crawler to ignore them all.
+     *
+     * @param  array<string, string>  $params
+     * @param  (Closure(string): ?DateTimeInterface)|null  $lastmod  the date for a locale
+     * @return list<array{loc: string, lastmod: ?string, alternates: array<string, string>}>
+     */
+    private function entries(string $page, array $params = [], ?Closure $lastmod = null): array
+    {
+        $alternates = array_map(StructuredData::canonical(...), $this->pages->alternates($page, $params));
+
+        return array_map(fn (string $locale): array => [
+            'loc' => StructuredData::canonical($this->pages->url($page, $params, $locale)),
+            'lastmod' => $lastmod === null ? null : $lastmod($locale)?->format('Y-m-d'),
+            'alternates' => $alternates,
+        ], $this->pages->locales($page, $params));
     }
 }

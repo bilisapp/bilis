@@ -21,6 +21,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Logging/** | .ai/rules/logging.md |
 | app/Services/Logs/** | .ai/rules/logs.md |
 | resources/views/vendor/mail/** | .ai/rules/mail.md |
+| marketing/** | .ai/rules/marketing-2.md |
 | resources/js/marketing/** | .ai/rules/marketing.md |
 | app/Mcp/**, routes/ai.php, app/Models/Passport/**, resources/views/mcp/** | .ai/rules/mcp.md |
 | app/Services/Metrics/**, app/Http/Controllers/MetricsController.php | .ai/rules/metrics.md |
@@ -33,6 +34,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Http/Controllers/Project*.php, app/Http/Requests/Projects/** | .ai/rules/projects.md |
 | resources/views/components/public/head.blade.php | .ai/rules/public.md |
 | routes/api.php | .ai/rules/routes.md |
+| app/Services/StatusPages/**, app/Models/StatusPage*.php, app/Http/Controllers/*StatusPage*.php, app/Http/Requests/StatusPages/**, resources/views/status/**, resources/js/pages/status-pages/**, app/Http/Middleware/ServeStatusPageDomain.php, app/Http/Controllers/Api/TraefikStatusDomainsController.php | .ai/rules/status-pages.md |
 | resources/views/marketing/tools/** | .ai/rules/tools.md |
 | app/Services/Traces/**, app/Services/Ingest/OtlpTraceMapper.php, app/Services/Ingest/SpanWriter.php, app/Services/Ingest/SpanSemantics.php, app/Http/Controllers/TracesController.php | .ai/rules/traces.md |
 | app/Services/Uptime/**, app/Models/Uptime*.php, app/Enums/Uptime*.php, app/Http/Controllers/Uptime*.php, app/Http/Controllers/Api/Probe*.php, app/Http/Middleware/AuthenticateProbeToken.php, app/Http/Requests/Uptime/**, app/Console/Commands/Uptime*.php, app/Services/Metrics/MetricQuery.php, config/uptime.php, resources/js/pages/uptime/** | .ai/rules/uptime.md |

@@ -1,0 +1,15 @@
+{
+  "kind": "feature",
+  "label": "Traces",
+  "title": "Something in there is slow. See what.",
+  "line": "Follow one request through every service and see where the time went.",
+  "plate": "turtle",
+  "facts": [
+    "resources/docs/ingestion/traces.md"
+  ],
+  "formats": [
+    "feature-card",
+    "link-preview",
+    "social-post"
+  ]
+}

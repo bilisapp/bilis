@@ -4,6 +4,8 @@
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
+/* Pictures and prompts with their own CSS; not part of the app. */
+@source not '../../marketing';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -135,6 +137,10 @@
     --text-display: 4.5rem;
     --text-display--line-height: 1;
     --text-display--letter-spacing: -0.04em;
+    /* The homepage headline alone, two short lines at full column width. */
+    --text-hero: 5.25rem;
+    --text-hero--line-height: 1.03;
+    --text-hero--letter-spacing: -0.045em;
 
     /* Uppercase labels (eyebrows, column headers) open up; large type closes. */
     --tracking-label: 0.08em;
@@ -247,6 +253,90 @@
     @media (prefers-reduced-motion: reduce) {
         .mark-live [data-mark-stripe] {
             animation: none;
+        }
+    }
+}
+
+/*
+  Paper: the cream ground the drawings are printed on. It stays cream in dark
+  mode, so it carries its own ink; anything inside keeps using the ordinary
+  tokens. `not-dark:paper` is a band that is paper only on the light site.
+*/
+@utility paper {
+    --background: var(--color-mark-cream);
+    --foreground: hsl(225 18% 14%);
+    --muted-foreground: hsl(225 9% 36%);
+    --accent: hsl(44 24% 88%);
+    --accent-foreground: hsl(225 18% 14%);
+    --border: hsl(44 16% 82%);
+    --input: hsl(44 12% 74%);
+    background-color: var(--background);
+    color: var(--foreground);
+}
+
+/* The header above a paper band: its ink and hairlines, until a menu opens. */
+@utility public-header-paper {
+    body:not(:has([data-public-menu]:popover-open)) & {
+        --background: var(--color-mark-cream);
+        --muted-foreground: hsl(225 9% 36%);
+        --accent: hsl(44 24% 88%);
+        --border: hsl(44 16% 82%);
+    }
+}
+
+/*
+  The public menus are native popovers. This is the part the browser does not
+  do: mark the button whose menu is open, swap the small-screen icon, and show
+  the drawing that belongs to the item under the pointer or the focus.
+*/
+@layer utilities {
+    @supports not selector(:popover-open) {
+        [data-public-menu] {
+            display: none;
+        }
+    }
+
+    html:has([data-public-menu]:popover-open) {
+        @media (width < 64rem) {
+            overflow: hidden;
+        }
+    }
+
+    body:has(#menu-features:popover-open)
+        .public-header
+        [popovertarget='menu-features'],
+    body:has(#menu-learn:popover-open)
+        .public-header
+        [popovertarget='menu-learn'] {
+        background-color: var(--accent);
+        color: var(--foreground);
+
+        & svg {
+            transform: rotate(180deg);
+        }
+    }
+
+    body:not(:has(#menu-main:popover-open)) [data-menu-open],
+    body:has(#menu-main:popover-open) [data-menu-closed] {
+        display: none;
+    }
+
+    .menu-plate {
+        display: none;
+    }
+
+    @media (width >= 64rem) {
+        [data-menu-columns]:not(:has(li:is(:hover, :focus-within)))
+            > div:first-child
+            > div:first-child
+            li:first-child
+            .menu-plate,
+        li:is(:hover, :focus-within) > .menu-plate {
+            display: flex;
+        }
+
+        li:hover > .menu-plate {
+            z-index: 1;
         }
     }
 }

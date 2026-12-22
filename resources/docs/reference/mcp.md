@@ -2,16 +2,25 @@
 title: MCP server
 description: Connect Claude, ChatGPT, Gemini CLI, Cursor or any MCP client to Bilis in one line, and let your agent read your logs, traces and metrics while it works.
 order: 2
+answer: The Bilis MCP server lets Claude, ChatGPT, Gemini CLI, Cursor and other MCP clients read your logs, traces, metrics and alerts. Add your instance's /mcp address to the client and approve the connection in a browser; there is no API key to copy. All eleven tools are read-only and see only teams you belong to.
+faq:
+    - q: What is an MCP server for observability?
+      a: It is a server that gives AI assistants tools for reading telemetry through the Model Context Protocol. Instead of pasting log lines into a chat, you let the assistant search logs, open a trace or query a metric itself. Bilis includes one as part of the app.
+    - q: How do I connect Claude Code to Bilis?
+      a: Run claude mcp add --transport http bilis with your instance's address ending in /mcp. When Claude Code first connects, sign in to Bilis in the browser and approve the request. The client registers itself, so there is no client id, secret or API key to configure.
+    - q: Can an AI agent delete or change data through the Bilis MCP server?
+      a: No. Every tool is a read. An agent cannot send or delete telemetry, create projects, see API keys, change settings, edit or mute alert rules, or start an Autofix job. Those actions stay in the Bilis web app, where a person has to take them.
+    - q: Does the Bilis MCP server work on a self-hosted instance?
+      a: Yes. It is part of the app and needs no extra service. Set a Passport key pair in the environment and keep the same pair across deploys, because replacing it disconnects every agent. The AI client also has to be able to reach your instance.
 ---
 
-Bilis speaks the [Model Context Protocol](https://modelcontextprotocol.io). Point
-an AI client at your instance and it can search your logs, open a trace as a
-waterfall, chart a metric, and tell you which service is slow — while it is working in the
-codebase that produced them.
+The [Model Context Protocol](https://modelcontextprotocol.io) is how an AI client
+calls outside tools, so your agent can look at what production did while it is
+working in the codebase that produced it.
 
-There is no API key to copy. The server authenticates over OAuth: the first time
-your client connects, a browser opens, you sign in as yourself and approve the
-connection on a consent screen. The client registers itself.
+The server authenticates over OAuth: the first time your client connects, a
+browser opens, you sign in as yourself and approve the connection on a consent
+screen. The client registers itself.
 
 ## Connect Claude Code
 
