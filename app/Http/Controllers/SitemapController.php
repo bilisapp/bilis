@@ -103,6 +103,18 @@ class SitemapController extends Controller
     }
 
     /**
+     * The IndexNow key file, which proves to search engines that a submission
+     * for this host is ours (`indexnow:submit`). The key is public by design.
+     */
+    public function indexNowKey(string $key): Response
+    {
+        abort_unless($key === config('services.indexnow.key'), 404);
+
+        return response($key)
+            ->header('Content-Type', 'text/plain; charset=utf-8');
+    }
+
+    /**
      * One `<url>` per language a page exists in, each listing all of them.
      *
      * `lastmod` is only ever a date the content itself declares: a guessed one

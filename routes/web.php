@@ -219,6 +219,8 @@ Route::withoutMiddleware($stateful)
         Route::get('sitemap.xml', 'sitemap')->name('sitemap');
         Route::get('robots.txt', 'robots')->name('robots');
         Route::get('llms.txt', 'llms')->name('llms');
+        // After the fixed names: 404 for anything but the configured key.
+        Route::get('{key}.txt', 'indexNowKey')->where('key', '[A-Za-z0-9-]{8,128}')->name('indexnow.key');
     });
 
 Route::get('docs', [DocsController::class, 'index'])->middleware($english)->name('docs.index');

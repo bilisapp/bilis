@@ -46,6 +46,16 @@ return [
         'redirect' => '/auth/github/callback',
     ],
 
+    /*
+     * IndexNow tells Bing, Yandex, Seznam, Naver and others that public pages
+     * changed. The key (8-128 of a-z, A-Z, 0-9 and -) is served at /{key}.txt;
+     * without one there is no key file and `indexnow:submit` refuses to run.
+     */
+    'indexnow' => [
+        'key' => env('INDEXNOW_KEY'),
+        'endpoint' => env('INDEXNOW_ENDPOINT', 'https://api.indexnow.org/indexnow'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),
