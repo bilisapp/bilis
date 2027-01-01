@@ -26,6 +26,12 @@ COPY --from=frankenphp /usr/local/lib/libwatcher-c.so* /usr/local/lib/
 
 WORKDIR /app
 
+# Pinned, because install-php-extensions answers phpredis's build prompts by
+# position. 6.4.0 added a phpser prompt that the installer bundled in
+# FRANKENPHP_IMAGE does not know, so its answers shift by one and the build
+# fails. Going to 6.4.0 needs an installer >= 2.13.3.
+ARG PHPREDIS_VERSION=6.3.0
+
 ENV XDG_CONFIG_HOME=/config \
     XDG_DATA_HOME=/data \
     GODEBUG=cgocheck=0
@@ -55,7 +61,7 @@ RUN apt-get update \
         pdo_mysql \
         pdo_pgsql \
         pdo_sqlite \
-        redis \
+        redis-${PHPREDIS_VERSION} \
         zip \
     && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && { \
