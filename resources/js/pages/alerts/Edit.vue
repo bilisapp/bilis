@@ -705,7 +705,7 @@ const CHIP_OFF =
             flush
             class="pt-2"
         >
-            <div class="mt-3 border-t">
+            <div>
                 <AlertInstanceRow
                     v-for="instance in rule.instances"
                     :key="instance.id"

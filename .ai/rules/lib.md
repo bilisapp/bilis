@@ -30,7 +30,7 @@ every bar's offset and width into NaN, so the whole waterfall collapses with no 
 `spanStartMs()` in `resources/js/lib/traces.ts` split the string themselves and return float milliseconds with
 nanosecond resolution; every span-time read (extent, geometry, `logsHref`, the detail panel) uses them, and
 `waterfallGeometry()` — the one geometry implementation, returning a `Map` keyed by span id — is what
-`SpanWaterfall.vue` renders from. Covered by `resources/js/lib/__tests__/traces.test.ts` (`npm test`).
+`SpanWaterfall.vue` renders from. Covered by `resources/js/lib/__tests__/traces.test.ts` (`pnpm test`).
 
 `traceHref(teamSlug, traceId, { ts, span })` is the one builder for links into the waterfall; `?span=` preselects and
 reveals a row, and selecting a span keeps the URL in sync without an Inertia visit. Do not string-concatenate `?ts=`.

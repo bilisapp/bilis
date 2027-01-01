@@ -112,14 +112,20 @@ WORKDIR /app
 
 ENV WAYFINDER_COMMAND=true
 
-COPY package.json package-lock.json ./
-RUN --mount=type=cache,target=/cache/npm,sharing=locked \
-    npm ci --cache /cache/npm --prefer-offline --no-audit --fund=false \
+# CI=true keeps pnpm from ever prompting. Corepack installs the exact pnpm
+# named by `packageManager` in package.json.
+ENV CI=true \
+    COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN corepack enable pnpm && corepack install
+RUN --mount=type=cache,target=/cache/pnpm,sharing=locked \
+    pnpm install --frozen-lockfile --prefer-offline --store-dir=/cache/pnpm \
         --fetch-retries=5 --fetch-retry-maxtimeout=60000
 
 COPY --from=app-source /app ./
 
-RUN npm run build
+RUN pnpm run build
 
 FROM php-base AS production
 

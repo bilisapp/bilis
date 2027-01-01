@@ -104,12 +104,12 @@ filter() {
 if [ -n "$code_changed" ]; then
     echo "pre-commit: eslint"
     # --fix repairs what it can and still exits non-zero on what it cannot.
-    npm run --silent lint || fail "eslint"
+    pnpm --silent run lint || fail "eslint"
 fi
 
 if [ -n "$fmt_changed" ]; then
     echo "pre-commit: prettier"
-    npm run --silent format -- --log-level warn || fail "prettier"
+    pnpm --silent run format --log-level warn || fail "prettier"
 fi
 
 if [ -n "$php_changed" ]; then
@@ -155,8 +155,8 @@ if [ -n "$HALF_STAGED" ]; then
     HALF_JS=$(printf '%s\n' "$HALF_STAGED" | grep -E '\.(ts|tsx|js|mjs|vue|css)$|^resources/.*\.(md|json|yml|yaml)$' || true)
     if [ -n "$HALF_JS" ]; then
         printf '%s\n' "$HALF_JS" | tr '\n' '\0' |
-            xargs -0 npx --no-install prettier --check --ignore-unknown --log-level warn ||
-            fail "prettier — stage the rest of the file, or run 'npm run format'"
+            xargs -0 pnpm exec prettier --check --ignore-unknown --log-level warn ||
+            fail "prettier — stage the rest of the file, or run 'pnpm run format'"
     fi
 
     HALF_PHP=$(printf '%s\n' "$HALF_STAGED" | grep -E '\.php$' || true)
@@ -168,7 +168,7 @@ fi
 
 if [ -n "$code_changed" ]; then
     echo "pre-commit: vue-tsc"
-    npm run --silent types:check || fail "vue-tsc"
+    pnpm --silent run types:check || fail "vue-tsc"
 fi
 
 if [ -n "$php_changed" ]; then

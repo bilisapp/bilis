@@ -96,7 +96,7 @@ vendor/bin/pint --dirty --format agent
 vendor/bin/phpstan analyse    # larastan level per phpstan.neon — keep it clean
 php artisan clickhouse:migrate
 php artisan clickhouse:materialize-index   # one-off, operator-run; never on boot
-npm run build                 # must pass (vue-tsc + vite)
+pnpm run build                # must pass (vue-tsc + vite)
 composer hooks:install       # enable .githooks/pre-commit (lint/format/types before every commit, no tests; `composer setup` does this too)
 php artisan wayfinder:generate --with-form   # ALWAYS --with-form; without it .form() is stripped from every generated route and ~19 files break
 ```
@@ -137,7 +137,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Frontend Bundling
 
-- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `npm run build`, `npm run dev`, or `composer run dev`. Ask them.
+- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `pnpm run build`, `pnpm run dev`, or `composer run dev`. Ask them.
 
 ## Documentation Files
 
@@ -272,7 +272,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Vite Error
 
-- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
+- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `pnpm run build` or ask the user to run `pnpm run dev` or `composer run dev`.
 
 === wayfinder/core rules ===
 

@@ -414,7 +414,7 @@ function confirmDelete() {
                     class="pt-2"
                     data-test="alerts-instances"
                 >
-                    <div v-if="instances.length" class="mt-3 border-t">
+                    <div v-if="instances.length">
                         <AlertInstanceRow
                             v-for="instance in instances"
                             :key="instance.id"
@@ -439,7 +439,7 @@ function confirmDelete() {
                     class="pb-8"
                     data-test="alerts-rules"
                 >
-                    <div class="mt-3 border-t">
+                    <div>
                         <header
                             class="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-6 border-b column-header px-4 py-2.5 md:grid-cols-[minmax(0,1fr)_7.5rem_6.5rem_2.25rem] md:px-10"
                         >

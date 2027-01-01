@@ -35,7 +35,7 @@ Self-hostable log, trace **and metric** storage and search. **v1 is feature-comp
 | Trace viewer pages                                      | `TracesController`, `resources/js/pages/traces/{Index,Latency,Show}.vue`. **Two tabs** — the list (`traces.index`, polling `traces.tail` every 5s) and service latency (`traces.latency`) — joined by `TracesTabs.vue` and sharing one toolbar and one query string (`traceFilterQuery()` in `resources/js/lib/traces.ts`). Waterfall: `SpanWaterfall.vue` (time axis, gridlines, legend, collapse) + `SpanWaterfallRow.vue`; detail: `SpanDetailPanel.vue` (tabbed attributes/events/links); header cells: `TraceFact.vue`; span search above the waterfall: `SpanSearch.vue` (`/`, dims non-matches, steps with Enter/arrows); `?span=` preselects and reveals a row and stays in sync on selection — build links with `traceHref()` in `lib/traces.ts`, never by concatenating `?ts=`; list: `TraceListRow.vue` (copy button), `TracesToolbar.vue`, `TraceHistogram.vue` (deferred prop, click-to-zoom), `ServiceLatencySection.vue`; keyboard: `useListCursor` (j/k, shared with the log list via `useLogKeyboard`) |
 | Log → trace preview panel                             | `TracePanel.vue` beside the stream in `resources/js/pages/logs/Index.vue`, fed by `traces.panel` (`TracesController::panel`) over XHR. An in-flow column, never an overlay: the stream narrows and stays clickable so the panel swaps from row to row. `LogRowActions.vue` **emits**; the page owns the state and drops stale responses. Reuses `SpanWaterfall.vue` in `compact` mode |
 | Autofix trace context                                   | `App\Services\Autofix\{TraceContextBuilder,TraceWaterfallRenderer}`: when the triggering log row carries a `TraceId`, the task gets a text waterfall (≤ 60 spans / 3,000 chars — trigger span, its ancestors, every error, then the slowest) fetched at raise time, frozen into `error_context['trace']`, rendered in the prompt and on the job page. Never a reason to refuse a job. See `.ai/rules/autofix.md` |
-| JavaScript unit tests (vitest)                          | `npm test`, `vitest.config.mjs`, `resources/js/lib/__tests__/` — `lib/traces.ts` parsing/geometry/query builders are covered here; add a case when you touch them |
+| JavaScript unit tests (vitest)                          | `pnpm test`, `vitest.config.mjs`, `resources/js/lib/__tests__/` — `lib/traces.ts` parsing/geometry/query builders are covered here; add a case when you touch them |
 | One-off ClickHouse maintenance                          | `clickhouse:materialize-index` (`ClickHouseMaterializeIndexCommand`) — deliberately not part of `clickhouse:migrate`, which runs on every container boot                                                                                                                                                                                                                                                 |
 | Log viewer page                                         | `LogsController`, `resources/js/pages/logs/`, `LogsToolbar.vue`, `LogEntryRow.vue`, `resources/js/lib/logs.ts`. **Query language** (`service:api level:>=warn @http.route:/pay* -"read only"`, one `?query=`): parsed by `LogSearchParser` → `LogSearchTerm` → `LogSearchSql` (appended in `LogQuery::conditions()`), and by its browser twin `resources/js/lib/logQuery.ts` (colouring, completion, chips editing the text); both run `tests/Fixtures/log-search/cases.json`. UI `LogQueryBar.vue`, `LogQuerySyntaxDialog.vue`; completion from `logs.attributes` via `useLogAttributes`. SQL proven live in `tests/Feature/Logs/LogSearchLiveTest.php` |
 | Projects (team-scoped, slug route key)                  | `App\Models\Project`, belongs to existing Teams system                                                                                                                                                                                                                                                                                                                                                    |
@@ -114,8 +114,8 @@ vendor/bin/pint --dirty --format agent
 vendor/bin/phpstan analyse    # larastan level per phpstan.neon — keep it clean
 php artisan clickhouse:migrate
 php artisan clickhouse:materialize-index   # one-off, operator-run; never on boot
-npm run build                 # must pass (vue-tsc + vite)
-npm test                      # vitest — resources/js/lib/__tests__
+pnpm run build                # must pass (vue-tsc + vite)
+pnpm test                     # vitest — resources/js/lib/__tests__
 composer hooks:install       # enable .githooks/pre-commit (autofixes lint/format and re-stages, then gates on types; no tests; `composer setup` does this too)
 php artisan wayfinder:generate --with-form   # ALWAYS --with-form; without it .form() is stripped from every generated route and ~19 files break
 ```
@@ -156,7 +156,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Frontend Bundling
 
-- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `npm run build`, `npm run dev`, or `composer run dev`. Ask them.
+- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `pnpm run build`, `pnpm run dev`, or `composer run dev`. Ask them.
 
 ## Documentation Files
 
@@ -291,7 +291,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Vite Error
 
-- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
+- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `pnpm run build` or ask the user to run `pnpm run dev` or `composer run dev`.
 
 === wayfinder/core rules ===
 

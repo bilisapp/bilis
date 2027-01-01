@@ -452,7 +452,7 @@ const request = computed<[string, string][]>(() => {
                         : 'No probe regions are configured, so nothing runs this check.'
                 }}
             </SurfaceMessage>
-            <div v-else class="mt-3 border-t">
+            <div v-else>
                 <div
                     v-for="run in latest"
                     :key="run.region"

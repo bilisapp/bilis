@@ -31,6 +31,10 @@ jobs:
         with:
           node-version: '22'
 
+      # The pnpm version comes from `packageManager` in package.json.
+      - name: Setup pnpm
+        run: corepack enable pnpm
+
       - name: Setup Application
         run: composer setup
 

@@ -14,7 +14,7 @@ sheet/                the original exploration: pictures and words
 out/                  what the tool makes (not in git)
 ```
 
-The tool needs `uv` and Chrome, `npm run build` once for the font, and `agy` for new drawings.
+The tool needs `uv` and Chrome, `pnpm run build` once for the font, and `agy` for new drawings.
 
 ## Make the pictures
 

@@ -80,7 +80,7 @@ Laravel 13 (PHP 8.4) · Inertia v3 + Vue 3 · Tailwind v4 · ClickHouse (HTTP in
 Requires PHP 8.4, Node 22+, and a reachable ClickHouse server.
 
 ```bash
-composer install && npm install
+composer install && pnpm install
 cp .env.example .env && php artisan key:generate
 
 # ClickHouse connection (defaults: 127.0.0.1:8123, database "bilis")
@@ -115,7 +115,7 @@ Then open `/{team-slug}/logs`. An OTLP exporter needs `OTEL_EXPORTER_OTLP_PROTOC
 php artisan test --compact        # Pest test suite
 vendor/bin/pint --dirty           # PHP formatting
 vendor/bin/phpstan analyse        # static analysis
-npm run build                     # frontend build (vue-tsc + vite)
+pnpm run build                    # frontend build (vue-tsc + vite)
 ```
 
 The design system — palette, tokens, severity colours, every component — lives at `/styleguide` (any logged-in user). Agent/contributor conventions are in `CLAUDE.md` / `AGENTS.md` and `.ai/rules/`.

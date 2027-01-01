@@ -265,7 +265,7 @@ def fonts():
     for weight in (400, 500, 600):
         found = sorted((REPO / "public/build/assets").glob(f"geist-{weight}-normal-*.woff2"))
         if not found:
-            fail("the Geist font is missing. Run npm run build first.")
+            fail("the Geist font is missing. Run pnpm run build first.")
         faces.append(f"@font-face{{font-family:Geist;font-weight:{weight};src:url('{found[0].as_uri()}')}}")
     return "".join(faces)
 

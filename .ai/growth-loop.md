@@ -63,7 +63,7 @@ Instructions for the daily autonomous agent that improves organic search for bil
 4. **Do the work.** Keep the diff focused. Before rewriting a page for a keyword, look at the current top 5 results for it (Parallel `web_search` or WebSearch) to see what searchers get, and write something more useful, not a copy.
 5. **Fact-check (mandatory for any content or copy change).** Follow `.claude/skills/fact-check/SKILL.md`: extract every factual claim you added or changed, verify each (Parallel `web_search`/`web_fetch` if available, otherwise WebSearch/WebFetch; product facts against the code), fix or remove anything unsupported, and put the "Fact check" table in the PR description. No PR with unverified claims.
 6. **Verify.** All of these must pass:
-   - setup (first time in the sandbox): `composer install --no-interaction`, `cp -n .env.example .env`, `php artisan key:generate`, `npm ci`, `npm run build` (the marketing tests render `@vite` and need the manifest);
+   - setup (first time in the sandbox): `composer install --no-interaction`, `cp -n .env.example .env`, `php artisan key:generate`, `pnpm install --frozen-lockfile`, `pnpm run build` (the marketing tests render `@vite` and need the manifest);
    - `php artisan test --compact` on the tests covering what you touched, at least: `tests/Feature/ToolsTest.php`, `ComparePageTest.php`, `PublicChromeTest.php`, `DocsTest.php`, `BlogTest.php`, `FeaturesPageTest.php`, `SocialCardTest.php`, `PricingPageTest.php` as relevant — and add or update a test that pins the change (e.g. the new title, the FAQ, the route);
    - `vendor/bin/pint --dirty --format agent` if any PHP changed;
    - `vendor/bin/phpstan analyse` if any PHP under `app/` changed;

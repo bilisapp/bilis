@@ -254,7 +254,7 @@ const reportingRegions = computed(() =>
             class="pt-8"
             data-test="uptime-checks"
         >
-            <div class="mt-3 border-t">
+            <div>
                 <header
                     :class="
                         cn(

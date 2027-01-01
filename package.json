@@ -3,6 +3,7 @@
     "private": true,
     "license": "SEE LICENSE IN LICENSE.md",
     "type": "module",
+    "packageManager": "pnpm@11.11.0",
     "scripts": {
         "build": "vite build",
         "dev": "vite",

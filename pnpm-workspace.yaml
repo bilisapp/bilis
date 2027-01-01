@@ -1,9 +1,11 @@
 packages:
   - '.'
 
+# No dependency runs an install script. Every package with one has to be named
+# here, or `pnpm install` exits non-zero.
 allowBuilds:
-  unrs-resolver: set this to true or false
-  vue-demi: set this to true or false
+  unrs-resolver: false
+  vue-demi: false
 
 publicHoistPattern:
   - '@inertiajs/core'
